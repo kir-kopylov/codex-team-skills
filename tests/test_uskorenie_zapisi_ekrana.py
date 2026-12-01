@@ -2,6 +2,7 @@
 import importlib
 import json
 from pathlib import Path
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -95,3 +96,46 @@ def test_reject_changed_audio_or_timeline_in_compact(modules, monkeypatch):
                         if path == "b" else pair(path))
     with pytest.raises(ValueError, match="начало"):
         c.compare_timing("a", "b", 15)
+
+
+def test_story_example_cuts_preserve_declared_spans_and_duration(modules, tmp_path):
+    build = importlib.import_module("build")
+    example = (SCRIPTS.parent / "examples/good-05.md").read_text()
+    rows = [s.split("|")[1:-1] for s in example.splitlines() if s.startswith("| ")]
+    total_kept = 0
+    for label, total in [("Каталог", 720), ("Письмо", 896)]:
+        keeps, cuts = [], []
+        for source, intervals, _, _ in rows:
+            for a, b in re.findall(r"(\d+:\d{2})–(\d+:\d{2})", intervals):
+                if source.strip().split(",")[0] == label:
+                    (cuts if "," in source else keeps).append((a, b))
+        plan = tmp_path / "plan.txt"
+        plan.write_text("x1 0 end\n" + "".join(f"cut {a} {b}\n" for a, b in cuts))
+        steps, exclusions = build.parse_plan(plan, total, False)
+        pieces = build.apply_cuts(steps, exclusions)
+        assert [(p["start"], p["end"], p["speed"]) for p in pieces] == [
+            (build.parse_timecode(a, total), build.parse_timecode(b, total), 1) for a, b in keeps
+        ]
+        total_kept += sum(p["outdur"] for p in pieces)
+    assert total_kept == 8 * 60 + 46
+    assert 720 + 896 - total_kept == 18 * 60 + 10
+
+
+def test_story_review_keeps_both_sides_of_every_join_including_sources(modules, tmp_path):
+    story = importlib.import_module("story_joins")
+    reports = []
+    for n, counts in enumerate(([3, 1], [2])):
+        path = tmp_path / f"report-{n}.json"
+        meta = {"settings": {"fps": 10}, "checks": [{"ok": True}],
+                "segments": [{"speed": 1, "frames": count} for count in counts]}
+        path.write_text(json.dumps(meta))
+        reports.append(path)
+    fps, counts = story.read_lengths(reports)
+    assert [frames for _, frames in story.review_points(counts, fps)] == [
+        [0], [0, 2, 3, 3], [3, 3, 4, 5], [5]
+    ]
+    assert story.review_points([1], fps) == [("Начало", [0]), ("Конец", [0])]
+    meta["segments"][0]["speed"] = 1.5
+    reports[1].write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="1×"):
+        story.read_lengths(reports)
