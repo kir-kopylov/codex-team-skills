@@ -40,23 +40,38 @@
     }
 }
 
-function Set-CommonWallpaper {
+function Set-DesktopWallpaper {
     param(
         [Parameter(Mandatory)] $Desktop,
         [Parameter(Mandatory)] [string] $Path,
-        [Parameter(Mandatory)] [string] $Position
+        [Parameter(Mandatory)] [string] $Position,
+        [string] $MonitorId,
+        [switch] $AllowSharedPositionChange
     )
 
     $ErrorActionPreference = 'Stop'
-    $monitors = @($Desktop.MonitorIds())
-    if ($monitors.Count -eq 0) { throw 'Windows не вернула ни одного монитора.' }
+    $connected = @($Desktop.MonitorIds())
+    if ($connected.Count -eq 0) { throw 'Windows не вернула ни одного монитора.' }
+    $monitors = $connected
+    if ($MonitorId) {
+        if ($connected -notcontains $MonitorId) { throw 'Целевой монитор не подключён.' }
+        $monitors = @($MonitorId)
+    }
     $changePath = $false
     foreach ($id in $monitors) {
         if (![string]::Equals($Desktop.GetPath($id), $Path, [StringComparison]::OrdinalIgnoreCase)) {
             $changePath = $true
         }
     }
-    if ([string]$Desktop.GetPosition() -cne $Position) { $Desktop.SetPosition($Position) }
-    if ($changePath) { $Desktop.SetCommonPath($Path) }
+    if ([string]$Desktop.GetPosition() -cne $Position) {
+        if ($MonitorId -and $connected.Count -gt 1 -and !$AllowSharedPositionChange) {
+            throw 'Windows задаёт размещение сразу для всех мониторов. Для смены режима поручение должно охватывать и остальные экраны.'
+        }
+        $Desktop.SetPosition($Position)
+    }
+    if ($changePath) {
+        if ($MonitorId) { $Desktop.SetPath($MonitorId, $Path) }
+        else { $Desktop.SetCommonPath($Path) }
+    }
     Confirm-Wallpaper -Desktop $Desktop -MonitorId $monitors -Path $Path -Position $Position
 }
