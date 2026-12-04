@@ -1,6 +1,6 @@
 ---
 name: peresmotr-predposylok-posle-povtora
-description: "«Ходим кругами», «всё мимо», «пересмотри предпосылки», «какой слой», «что сработало», «connected, результата нет», «два раза тот же no-outcome», «больше gates». Смена слоя."
+description: "Ходим кругами, всё мимо, пересмотри предпосылки, какой слой, что сработало, connected, результата нет, два раза тот же no-outcome, больше gates. Смена слоя."
 ---
 
 # Stuck Troubleshooting Reframe
