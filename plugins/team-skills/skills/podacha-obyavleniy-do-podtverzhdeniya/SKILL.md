@@ -1,6 +1,6 @@
 ---
 name: podacha-obyavleniy-do-podtverzhdeniya
-description: "«Размести объявления на OLX/Kaspi», «лоты даром самовывозом», «забрать сегодня», «не перехватывай клавиатуру», «через Chrome API», «Chronicle». Фон, gate до публикации."
+description: "Размести объявления на OLX/Kaspi, лоты даром самовывозом, забрать сегодня, не перехватывай клавиатуру, через Chrome API, Chronicle. Фон, gate до публикации."
 ---
 
 # Marketplace Background Listing Assistant

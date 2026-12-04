@@ -1,6 +1,6 @@
 ---
 name: sverka-git-pered-deystviem
-description: "«Что в рабочем дереве», «дерево грязное», «можно коммитить», «что с ветками», «можно удалить ветку», «fatal: not a git repository», «перед commit»: read-only снимок git."
+description: "Что в рабочем дереве, дерево грязное, можно коммитить, что с ветками, можно удалить ветку, fatal: not a git repository, перед commit: read-only снимок git."
 ---
 
 # Git Worktree Reality Check

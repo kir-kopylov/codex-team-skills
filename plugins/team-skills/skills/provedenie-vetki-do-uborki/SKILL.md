@@ -1,6 +1,6 @@
 ---
 name: provedenie-vetki-do-uborki
-description: "«Вынеси WIP или старый commit в ветку», «сделай PR, не смешивая», «PR смержен, архивировать?», «убери branch clutter и remote branches», «пока шли тесты, main продвинулся»."
+description: "Вынеси WIP или старый commit в ветку, сделай PR, не смешивая, PR смержен, архивировать?, убери branch clutter и remote branches, пока шли тесты, main продвинулся."
 ---
 
 # Git PR Lifecycle Safeguard

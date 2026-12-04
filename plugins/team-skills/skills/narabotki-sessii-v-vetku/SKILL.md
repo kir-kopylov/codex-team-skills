@@ -1,6 +1,6 @@
 ---
 name: narabotki-sessii-v-vetku
-description: "«Сохрани результат Codex-сессии в repo», «куда сессия записала файлы», «перенеси в чистый MR», «архивируй task», «попала ли работа в main». Чистый PR/MR, доказан target."
+description: "Сохрани результат Codex-сессии в repo, куда сессия записала файлы, перенеси в чистый MR, архивируй task, попала ли работа в main. Чистый PR/MR, доказан target."
 ---
 
 # Codex Session To Repo Rescue

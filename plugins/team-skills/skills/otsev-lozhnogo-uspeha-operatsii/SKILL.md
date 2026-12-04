@@ -1,6 +1,6 @@
 ---
 name: otsev-lozhnogo-uspeha-operatsii
-description: "«Ложный success», «успех раньше времени», «честно ли запуск завершён», «все пути к завершению», «completion gate после инцидента». Вердикт PASS/FALSE_SUCCESS/UNPROVEN."
+description: "Ложный success, успех раньше времени, честно ли запуск завершён, все пути к завершению, completion gate после инцидента. Вердикт PASS/FALSE_SUCCESS/UNPROVEN."
 ---
 
 # Аудит Честного Завершения

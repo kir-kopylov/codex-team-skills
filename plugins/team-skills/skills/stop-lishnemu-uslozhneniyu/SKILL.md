@@ -1,6 +1,6 @@
 ---
 name: stop-lishnemu-uslozhneniyu
-description: "«Наворачиваешь», «зачем это вообще нужно», «просто библиотечка», «нужен ли regression test», «какие изменения неизбежны», «оставить, упростить, удалить» — gate до hardening."
+description: "Наворачиваешь, зачем это вообще нужно, просто библиотечка, нужен ли regression test, какие изменения неизбежны, оставить, упростить, удалить — gate до hardening."
 ---
 
 # Overengineering Stop Gate
