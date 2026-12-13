@@ -151,6 +151,12 @@ def analyze(raw: list[str]) -> dict:
 
     for i, line in enumerate(raw, 1):
         if line.startswith(STOP_HEADER):
+            # Заметки не импортируем. Строку реестра под ними нельзя молча потерять.
+            for j, tail in enumerate(raw[i:], i + 1):
+                row = re.match(r"^\s*[+x?0]\s+(\d{3})\s*\|", tail)
+                if row:
+                    why = f"перенесите строку {row[1]} выше раздела «Без якоря», сохранив статус"
+                    problems.append((j, why, tail[:70]))
             break
         s = line.rstrip()
         if not s or s.startswith(SKIP_PREFIX):
