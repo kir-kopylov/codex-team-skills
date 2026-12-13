@@ -145,12 +145,18 @@ def analyze(raw: list[str]) -> dict:
     compacted: list[str] = []
     numbers: dict[str, int] = {}
     manual: list[str] = []
-    statements: dict[str, tuple[str, str]] = {}
+    status_by_num: dict[str, str] = {}
     alts: list[tuple[int, str, str]] = []
     prev_machine: int | None = None
 
     for i, line in enumerate(raw, 1):
         if line.startswith(STOP_HEADER):
+            # Заметки не импортируем. Строку реестра под ними нельзя молча потерять.
+            for j, tail in enumerate(raw[i:], i + 1):
+                row = re.match(r"^\s*[+x?0]\s+(\d{3})\s*\|", tail)
+                if row:
+                    why = f"перенесите строку {row[1]} выше раздела «Без якоря», сохранив статус"
+                    problems.append((j, why, tail[:70]))
             break
         s = line.rstrip()
         if not s or s.startswith(SKIP_PREFIX):
@@ -181,7 +187,7 @@ def analyze(raw: list[str]) -> dict:
             problems.append((i, f"номер {num} уже был в строке {numbers[num]}", s[:70]))
         else:
             numbers[num] = i
-            statements[num] = (st, m.group("text"))
+            status_by_num[num] = st
         if int(num) >= 900:
             manual.append(num)
         else:
@@ -198,15 +204,14 @@ def analyze(raw: list[str]) -> dict:
 
     warnings: list[str] = []
     for line_no, num, alt in alts:
-        if alt not in statements:
+        if alt not in status_by_num:
             problems.append((line_no, f"альт:{alt} ссылается на номер, которого нет в реестре", f"строка {num}"))
-        elif statements[alt][0] != "+":
-            warnings.append(f"строка {num}: альт:{alt} ссылается на статус {statements[alt][0]}, а не на +")
+        elif status_by_num[alt] != "+":
+            warnings.append(f"строка {num}: альт:{alt} ссылается на статус {status_by_num[alt]}, а не на +")
 
     return {
         "problems": problems,
         "counts": counts,
-        "statements": statements,
         "doubts": doubts,
         "compacted": compacted,
         "manual": manual,

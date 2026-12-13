@@ -263,3 +263,19 @@ def test_skill_md_calls_script_by_skill_dir_path() -> None:
     assert "<skill-dir>/scripts/check_registry.py" in body
     # рабочий каталог — проект человека, относительный вызов не найдёт скрипт
     assert "python3 scripts/check_registry.py" not in body
+
+
+@pytest.mark.parametrize("status", ["+", "?", "x", "0"])
+def test_misplaced_registry_row_blocks_handoff_until_moved(mod, tmp_path, monkeypatch, capsys, status):
+    head = VALID_HEAD + ["+ 001 | Подготовить проект | якорь: «нужен проект»"]
+    notes = ["## Без якоря — не вошло в реестр", "- идея без привязки"]
+    added = f"{status} 901 | Нужна вычитка | якорь: «прочту сам»"
+
+    path = _write(tmp_path, head + notes + [added])
+    assert _run(mod, monkeypatch, path) == 1
+    message = capsys.readouterr().out
+    assert "901" in message and "Без якоря" in message
+
+    path = _write(tmp_path, head + [added] + notes)
+    assert _run(mod, monkeypatch, path) == 0
+    assert mod.analyze(head + [added] + notes)["manual"] == ["901"]
