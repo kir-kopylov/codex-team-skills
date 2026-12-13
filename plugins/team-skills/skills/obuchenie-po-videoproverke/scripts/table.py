@@ -34,6 +34,27 @@ def check_fields(obj, required, other):
         require(isinstance(obj[key], str) and obj[key].strip(), f"В поле {key} нужен текст.")
 
 
+def validate_lesson(lesson, number):
+    check_fields(lesson, {"kind", "key", "caption", "mechanism", "check", "source"}, {"url"})
+    kind, url = lesson["kind"], lesson["url"]
+    require(kind in {"устранение", "предотвращение", "самопроверка"}, f"№ {number} — неизвестная цель.")
+    require(isinstance(url, str), f"№ {number} — поле url должно быть строкой.")
+    if url:
+        parts = urlsplit(url)
+        require(parts.scheme in {"https", "http"} and parts.hostname and not re.search(r"[\s\\]", url),
+                f"№ {number} — требуется ссылка HTTP или HTTPS.")
+
+
+def count_lesson(lesson, group, number, seen, counts):
+    slot = normalize(group), lesson["kind"]
+    counts[slot] += 1
+    require(counts[slot] <= 3, f"№ {number} — уже есть три приёма этой цели для данного класса.")
+    for field in ("key", "caption"):
+        value = field, normalize(lesson[field])
+        require(value not in seen, f"№ {number} — повтор приёма или реплики.")
+        seen.add(value)
+
+
 def load(path, *, exclude=()):
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     check_fields(data, set(), {"version", "rows"})
@@ -61,25 +82,12 @@ def load(path, *, exclude=()):
         if lesson is None:
             require(row["note"].strip(), f"№ {number} — поясните отсутствие приёма.")
             continue
-        check_fields(lesson, {"kind", "key", "caption", "mechanism", "check", "source"}, {"url"})
-        kind, url = lesson["kind"], lesson["url"]
-        require(kind in {"устранение", "предотвращение", "самопроверка"}, f"№ {number} — неизвестная цель.")
-        slot = normalize(row["group"]), kind
-        counts[slot] += 1
-        require(counts[slot] <= 3, f"№ {number} — уже есть три приёма этой цели для данного класса.")
-        for field in ("key", "caption"):
-            value = field, normalize(lesson[field])
-            require(value not in seen, f"№ {number} — повтор приёма или реплики.")
-            seen.add(value)
-        require(isinstance(url, str), f"№ {number} — поле url должно быть строкой.")
-        if url:
-            parts = urlsplit(url)
-            require(parts.scheme in {"https", "http"} and parts.hostname and not re.search(r"[\s\\]", url),
-                    f"№ {number} — требуется ссылка HTTP или HTTPS.")
+        validate_lesson(lesson, number)
+        count_lesson(lesson, row["group"], number, seen, counts)
     return data, frames, files
 
 
-def image_uri(raw, number):
+def image_png(raw, number):
     # Встроить только пиксели, без метаданных съёмки и повторного сжатия с потерями.
     try:
         with Image.open(BytesIO(raw), formats=["JPEG", "PNG"]) as image:
@@ -90,7 +98,11 @@ def image_uri(raw, number):
             pixels.save(buffer, format="PNG")
     except (OSError, SyntaxError, Image.DecompressionBombError) as error:
         raise ValueError(f"№ {number} — не удалось прочесть кадр JPEG или PNG.") from error
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return buffer.getvalue()
+
+
+def image_uri(raw, number):
+    return "data:image/png;base64," + base64.b64encode(image_png(raw, number)).decode("ascii")
 
 
 def render_row(row, raw):
