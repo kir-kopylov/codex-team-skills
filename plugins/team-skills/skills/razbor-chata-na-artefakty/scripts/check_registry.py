@@ -145,7 +145,7 @@ def analyze(raw: list[str]) -> dict:
     compacted: list[str] = []
     numbers: dict[str, int] = {}
     manual: list[str] = []
-    status_by_num: dict[str, str] = {}
+    statements: dict[str, tuple[str, str]] = {}
     alts: list[tuple[int, str, str]] = []
     prev_machine: int | None = None
 
@@ -181,7 +181,7 @@ def analyze(raw: list[str]) -> dict:
             problems.append((i, f"номер {num} уже был в строке {numbers[num]}", s[:70]))
         else:
             numbers[num] = i
-            status_by_num[num] = st
+            statements[num] = (st, m.group("text"))
         if int(num) >= 900:
             manual.append(num)
         else:
@@ -198,14 +198,15 @@ def analyze(raw: list[str]) -> dict:
 
     warnings: list[str] = []
     for line_no, num, alt in alts:
-        if alt not in status_by_num:
+        if alt not in statements:
             problems.append((line_no, f"альт:{alt} ссылается на номер, которого нет в реестре", f"строка {num}"))
-        elif status_by_num[alt] != "+":
-            warnings.append(f"строка {num}: альт:{alt} ссылается на статус {status_by_num[alt]}, а не на +")
+        elif statements[alt][0] != "+":
+            warnings.append(f"строка {num}: альт:{alt} ссылается на статус {statements[alt][0]}, а не на +")
 
     return {
         "problems": problems,
         "counts": counts,
+        "statements": statements,
         "doubts": doubts,
         "compacted": compacted,
         "manual": manual,
