@@ -168,3 +168,128 @@ def test_text_is_escaped_and_url_is_a_link(tmp_path, data):
     page = output.read_text(encoding="utf-8")
     assert "<script>" not in page and "&lt;script&gt;" in page
     assert 'href="https://example.org/manual?a=1&amp;b=2"' in page
+
+
+@pytest.fixture
+def review(monkeypatch):
+    monkeypatch.syspath_prepend(str(SKILL / "scripts"))
+    return runpy.run_path(str(SKILL / "scripts/review.py"))
+
+
+def options(folder, extra):
+    (folder / "options.json").write_text(json.dumps(extra, ensure_ascii=False), encoding="utf-8")
+
+
+def test_fifth_choice_and_default_are_different_after_restart(tmp_path, data, review):
+    path = write(tmp_path, data)
+    first = data["rows"][0]["lesson"]
+    variants = [dict(first, key=str(i), caption=f"Проверочный вариант {i}") for i in range(2, 6)]
+    options(tmp_path, {"1": {"detail": "frames/01.png", "alternatives": variants}})
+    session = review["Review"](path)
+    session.api(dict(rev=0, id=1, changes=dict(choice=5)))
+    with pytest.raises(ValueError, match="не утверждена"):
+        session.export(tmp_path / "early")
+    with pytest.raises(review["Conflict"]):
+        session.api(dict(rev=0, id=2, changes=dict(omit=True)))
+    session.api(dict(rev=1, action="approve"))
+    resumed = review["Review"](path)
+    resumed.export(tmp_path / "saved")
+    a, b = json.loads((tmp_path / "saved/approved.json").read_text(encoding="utf-8"))["rows"]
+    assert a["caption"] == variants[-1]["caption"] and a["answer"]["choice"] == 5
+    assert a["options"][0] == first and len(a["options"]) == 5
+    assert b["answer"]["choice"] is None and b["caption"] == data["rows"][1]["lesson"]["caption"]
+    assert not resumed.api(dict(rev=2, id=1, changes=dict(omit=True)))["approved"]
+    assert not resumed.api(dict(rev=3, action="undo"))["approved"]
+    assert resumed.api()["answers"]["1"]["choice"] == 5
+
+
+def test_wear_next_to_hair_and_voice_are_separate(tmp_path, data, review):
+    wear, hair = data["rows"]
+    wear.update(finding="Подтверждён износ покрытия кнопки.", lesson=None, note="Предложено убрать.")
+    hair.update(finding="Волос на полу у трубы, ниже скола.", lesson=None, note="Показ без реплики.")
+    path = write(tmp_path, data)
+    options(tmp_path, {"1": {"omit": True}, "2": {"detail": "frames/02.png"}})
+    session = review["Review"](path)
+    session.api(dict(rev=0, id=2, changes=dict(note="Сместить рамку на волос", audio="data:audio/webm;base64,YWJj")))
+    session.api(dict(rev=1, id=2, changes=dict(choice=0)))
+    session.api(dict(rev=2, action="approve"))
+    session.export(tmp_path / "result")
+    a, b = json.loads((tmp_path / "result/approved.json").read_text(encoding="utf-8"))["rows"]
+    assert a["excluded"] and a["answer"]["omit"] is None and a["caption"] is None
+    assert not b["excluded"] and b["caption"] is None and b["answer"]["choice"] == 0
+    assert b["answer"]["note"] == "Сместить рамку на волос"
+    assert (tmp_path / "result" / b["answer"]["voice"]).read_bytes() == b"abc"
+    Image.new("RGB", (12, 8), "white").save(tmp_path / hair["frame"])
+    with pytest.raises(ValueError, match="новая папка"):
+        review["Review"](path)
+
+
+def test_trim_only_changes_selected_switches(tmp_path, data, review):
+    path = write(tmp_path, data)
+    session = review["Review"](path, trim=True)
+    with pytest.raises(ValueError):
+        session.api(dict(rev=0, id=2, changes=dict(choice=0)))
+    for rev, (n, value) in enumerate([(1, True), (1, False)]):
+        session.api(dict(rev=rev, id=n, changes=dict(omit=value)))
+    state = session.api(dict(rev=2, action="approve"))
+    assert state["answers"]["1"]["omit"] is False and state["answers"]["2"]["omit"] is None
+    with pytest.raises(ValueError, match="новая папка"):
+        review["Review"](path)
+
+
+def test_author_caption_no_substitution_or_repeat(tmp_path, data, review):
+    session = review["Review"](write(tmp_path, data))
+    for rev, text in enumerate([" ", data["rows"][1]["lesson"]["caption"]]):
+        session.api(dict(rev=rev, id=1, changes=dict(choice="custom", text=text)))
+        with pytest.raises(ValueError):
+            session.api(dict(rev=rev+1, action="approve"))
+    title = "Убираете волосы или переносите?"
+    session.api(dict(rev=2, id=1, changes=dict(choice="custom", text=title, note="Проверить сбор.")))
+    session.api(dict(rev=3, action="approve"))
+    session.export(tmp_path / "out")
+    row = json.loads((tmp_path / "out/approved.json").read_text(encoding="utf-8"))["rows"][0]
+    assert row["caption"] == title and row["options"][0] == data["rows"][0]["lesson"]
+
+
+@pytest.mark.parametrize("fault", ["many", "same", "unsafe", "outside", "id"])
+def test_bad_variant_rejected(tmp_path, data, review, fault):
+    path = write(tmp_path, data)
+    first = data["rows"][0]["lesson"]
+    extra = {"many": {"alternatives": [first]*5}, "same": {"alternatives": [first]},
+             "unsafe": {"alternatives": [dict(first, url="javascript:bad")]},
+             "outside": {"detail": "../private.png"}, "id": {}}
+    options(tmp_path, {"9" if fault == "id" else "1": extra[fault]})
+    with pytest.raises(ValueError):
+        review["Review"](path)
+    assert not (tmp_path / "review.sqlite3").exists()
+
+
+def test_local_review_page_and_api(tmp_path, data, review):
+    from contextlib import closing
+    from http.client import HTTPConnection
+    from threading import Thread
+
+    session = review["Review"](write(tmp_path, data))
+    with review["serve"](session) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with closing(HTTPConnection(server.host, timeout=5)) as client:
+                def send(route, req=None, origin=None):
+                    client.request("POST" if req else "GET", route, json.dumps(req) if req else None,
+                                   {"Origin": origin or "http://" + server.host, "Content-Type": "application/json"})
+                    response = client.getresponse()
+                    return response.status, response.read()
+                base = server.prefix
+                assert send("/api")[0] == 404
+                assert "Утвердить таблицу" in send(base)[1].decode()
+                assert send(base+"frame/1")[1].startswith(b"\x89PNG")
+                state = json.loads(send(base+"api")[1])
+                assert state["rev"] == 0 and len(state["rows"]) == 2
+                req = dict(rev=0, id=1, changes={"choice": 0})
+                assert send(base+"api", req, "https://example.org")[0] == 403
+                assert json.loads(send(base+"api", req)[1])["answers"]["1"]["choice"] == 0
+                assert send(base+"api", req)[0] == 409
+        finally:
+            server.shutdown()
+            thread.join()

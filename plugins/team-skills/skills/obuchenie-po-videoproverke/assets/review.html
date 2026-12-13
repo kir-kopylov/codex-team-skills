@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Остановки для согласования</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f3;color:#172d2a;font:16px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #dce5e0;z-index:1}
+nav,main,#error{max-width:1160px;margin:auto;padding:12px 16px}
+nav,.line,.tools,.images{display:flex;gap:8px;align-items:center}nav,.tools{flex-wrap:wrap}
+nav b{margin-right:auto}small,.muted{font-size:14px;color:#546963}#status{color:#08675a}
+button,textarea{font:inherit;color:inherit;background:white;border:1px solid #cbdad5;border-radius:10px;padding:9px 13px}
+button,summary{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+button:enabled:hover,summary:hover{border-color:#167466;background:#edf7f3}
+#approve{background:#075c50;color:white;border-color:#075c50}#approve:enabled:hover{background:#003f35}
+article{background:white;border-radius:18px;border:1px solid #dce5e0;padding:18px;display:grid;grid-template-columns:1fr 1fr;
+ gap:20px;margin:0 0 16px;scroll-margin-top:var(--top,100px)}
+article.omit{border-color:#ce8570;background:#fff8f5}h2{font-size:18px;line-height:1.32;margin:7px 0 12px}
+.images button{flex:1;min-width:0;cursor:zoom-in;padding:0;overflow:hidden;background:#edf1ee;font-size:13px}
+.images img{display:block;width:100%;height:clamp(190px,38vh,420px);object-fit:contain}
+.panel{display:flex;flex-direction:column;gap:8px;min-width:0;justify-content:center}
+.pick{flex:1;font-weight:550;text-align:left;min-width:0}
+[aria-pressed=true]{background:#e0f5ed;border-color:#127162;color:#075c50;box-shadow:inset 0 0 0 1px #127162}
+summary{list-style:none;border:1px solid #cbdad5;border-radius:50%;padding:5px 13px;color:#116557;font-weight:bold}
+summary::-webkit-details-marker{display:none}a{color:#006457}
+[role=switch]{margin-top:12px;display:flex;align-items:center;gap:10px;justify-content:center;width:100%;font-weight:550}
+[role=switch]::before{content:"";border-radius:16px;width:38px;height:22px;background:radial-gradient(circle at 11px,white 8px,transparent 9px),#8e9d98}
+[role=switch][aria-checked=true]::before{background:radial-gradient(circle at 27px,white 8px,transparent 9px),#b03b1f}
+[role=switch][aria-checked=true],#error,.issue,.recording{color:#9e3019;background:#fff1eb;border-color:#d99583}
+textarea,audio{width:100%}textarea{resize:vertical}audio{height:38px}.tools button{flex:auto}
+dialog{padding:0;border:0;border-radius:12px;cursor:zoom-out;max-width:98vw;max-height:96vh}
+dialog::backdrop{background:#102322e6}dialog img{display:block;max-width:98vw;max-height:95vh}
+@media(max-width:740px){article{grid-template-columns:1fr;gap:12px;padding:12px}nav,main{padding:8px}nav b{width:100%}
+ button{padding:9px}nav{font-size:14px}.images img{height:30vh}.muted{font-size:13px}}
+</style>
+<header>
+ <nav><b id="count">Остановки для согласования</b><small id="status" role="status">Загрузка…</small>
+ <button id="undo" disabled>Отменить</button><button id="approve" disabled>Утвердить таблицу</button></nav>
+ <div id="error" role="alert" hidden><span></span> <button id="retry">Повторить</button></div>
+</header>
+<main><p class="muted" id="hint"></p></main>
+<dialog aria-label="Увеличенный кадр"><img alt="Нажмите для закрытия"></dialog>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), main=$('main'), zoom=$('dialog'), cards=new Map(), queue=[];
+function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
+function btn(text,fn,cls){const b=el('button',text,cls);b.onclick=fn;return b}
+let state, rows, trim, current, busy=false, failed=false, recording, timer;
+const answer=id=>state.answers[id];
+function summary(){
+ const pending=queue.length||recording, done=state.approved&&!pending;
+ const removed=rows.filter(r=>answer(r.id).omit??r.omit).length;
+ $('#count').textContent='Версия '+state.version+' · Оставить '+(rows.length-removed)+' · Убрать '+removed;
+ $('#status').textContent=failed?'Не сохранено':recording?'Микрофон · № '+recording.id:pending?'Сохраняю…':done?'Утверждено':'Сохранено';
+ $('#approve').disabled=!!(done||pending||failed);
+ $('#undo').disabled=!!(pending||failed||!state.undo);
+}
+function paint(id){
+ const {r,c,toggle,choices,custom,note,voice,info}=cards.get(id), a=answer(id);
+ const omit=a.omit??r.omit, chosen=a.choice??(r.options.length?1:0);
+ c.classList.toggle('omit',omit);toggle.setAttribute('aria-checked',String(omit));
+ if(trim)return;
+ for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===chosen));
+ info.textContent=omit?'Вне ролика':a.choice==null?'По умолчанию':'Ваш выбор';
+ custom.hidden=chosen!=='custom';
+ if(custom.value!==a.text)custom.value=a.text;
+ if(note.value!==a.note)note.value=a.note;
+ if(a.voice&&!voice.hasAttribute('src'))voice.src='voice/'+id;
+ voice.hidden=!a.voice;
+}
+function send(job,delay=false){
+ if(job.id){
+  Object.assign(answer(job.id),job.changes);paint(job.id);
+  const tail=queue.at(-1);
+  if(delay&&queue.length>Number(busy||failed)&&tail.id===job.id&&Object.keys(tail.changes).join()===Object.keys(job.changes).join())queue.pop();
+ }
+ queue.push(job);summary();clearTimeout(timer);
+ if(delay)timer=setTimeout(pump,250);else pump();
+}
+async function pump(){
+ if(busy||failed)return;
+ busy=true;
+ while(queue.length){
+  const job=queue[0];
+  try{
+   const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...job,rev:state.rev})});
+   const data=await res.json();
+   if(!res.ok){
+    if(job.action==='approve'&&res.status===400){queue.shift();alert(data.error);continue}
+    if(res.status===409){
+     $('#retry').textContent='Обновить страницу';$('#retry').onclick=()=>location.reload();
+     throw Error('В другой вкладке изменили таблицу. Скопируйте свой текст перед обновлением страницы.');
+    }
+    throw Error(data.error||'Ошибка сохранения.');
+   }
+   queue.shift();Object.assign(state,data);
+   for(const p of queue)if(p.id)Object.assign(answer(p.id),p.changes);
+   if(job.action==='undo'){
+    for(const [id,v] of cards){v.voice?.removeAttribute('src');paint(id)}
+   }else if(job.id){
+    if(job.changes.audio)cards.get(job.id).voice.removeAttribute('src');
+    paint(job.id);
+   }
+  }catch(e){failed=true;$('#error').hidden=false;$('#error span').textContent='Правки не подтверждены. '+e.message;break}
+ }
+ busy=false;summary();
+}
+function add(r){
+ const id=r.id, c=el('article'), left=el('section'), images=el('div','','images'), panel=el('section','','panel');
+ const edit=(changes,delay)=>send({id,changes},delay);
+ const toggle=btn('Убрать остановку',()=>edit({omit:!(answer(id).omit??r.omit)}));
+ toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','Убрать остановку № '+id);
+ c.id='n'+id;c.tabIndex=-1;c.onpointerdown=c.onfocusin=()=>{current=id};
+ for(const type of r.detail?['frame','detail']:['frame']){
+  const img=el('img'), name=type==='frame'?'Общий план':'Крупный план';
+  img.alt=name+' № '+id;img.loading='lazy';img.src=type+'/'+id;
+  const b=btn(name+' ↗',()=>{$('dialog img').src=img.src;zoom.showModal()});b.prepend(img);images.append(b);
+ }
+ left.append(el('small','№ '+id+'  ·  '+r.time+'  ·  '+r.group),el('h2',r.finding));
+ if(r.note)left.append(el('div',r.note,'muted'));
+ left.append(toggle);
+ c.append(trim?images:left,trim?left:panel);main.append(c);
+ const card={r,c,toggle};cards.set(id,card);
+ if(!trim){
+  left.insertBefore(images,toggle);
+  const choices=new Map(), info=el('small'), tools=el('div','','tools');
+  const field=(label,max)=>{const t=el('textarea');t.placeholder=label;t.setAttribute('aria-label',label+' № '+id);t.maxLength=max;return t};
+  const custom=field('Свой текст',1000),note=field('Комментарий к решению',3000),voice=el('audio');
+  Object.assign(card,{choices,info,custom,note,voice});panel.append(info);
+  function choice(k,label){const b=btn(label,()=>{edit({choice:k});if(k==='custom')custom.focus()},'pick');choices.set(k,b);return b}
+  r.options.forEach((o,i)=>{
+   const line=el('div','','line'), details=el('details'), more=el('summary','i'), box=el('div','','muted');
+   more.setAttribute('aria-label','Обоснование варианта '+(i+1));details.append(more);box.hidden=true;
+   details.ontoggle=()=>box.hidden=!details.open;
+   box.append(el('div',o.kind+' · '+o.mechanism),el('div','Проверка — '+o.check));
+   if(/^https?:\/\//i.test(o.url)){
+    const link=el('a',o.source);link.href=o.url;link.target='_blank';link.rel='noopener noreferrer';box.append(link)
+   }else box.append(el('div',o.source));
+   line.append(choice(i+1,(i+1)+' · '+o.caption),details);panel.append(line,box);
+  });
+  note.oninput=()=>edit({note:note.value},true);custom.oninput=()=>edit({choice:'custom',text:custom.value},true);
+  const mic=btn('Записать голос',()=>recording?.id===id?stop():record(card));
+  const issue=el('small','','issue');Object.assign(card,{mic,issue});
+  voice.controls=true;voice.preload='none';
+  tools.append(choice(0,'Без текста'),choice('custom','Свой текст'),mic);
+  panel.append(tools,custom,note,issue,voice);
+ }
+ paint(id);
+}
+function stop(){
+ if(!recording)return;
+ recording.finish=true;
+ if(recording.rec?.state==='recording')recording.rec.stop();
+}
+async function record({r:{id},mic,issue}){
+ if(recording||failed)return;
+ const v=recording={id}, chunks=[];summary();issue.textContent='';
+ let stream;
+ mic.textContent='Подключаю…';
+ try{
+  if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error();
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(v.finish||document.hidden)return;
+  const rec=v.rec=new MediaRecorder(stream);
+  const blob=await new Promise((resolve,reject)=>{
+   rec.ondataavailable=e=>chunks.push(e.data);
+   rec.onerror=reject;
+   rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType.split(';')[0]}));
+   rec.start();v.timer=setTimeout(stop,90000);mic.textContent='Остановить запись';mic.classList.add('recording');
+  });
+  if(!blob.size||blob.size>6*1024*1024){issue.textContent='Запишите более короткий комментарий.';return}
+  const audio=await new Promise((resolve,reject)=>{
+   const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(blob);
+  });
+  send({id,changes:{audio}});
+ }catch{issue.textContent='Запись недоступна. Проверьте разрешение на микрофон или напишите комментарий.'}
+ finally{
+  clearTimeout(v.timer);stream?.getTracks().forEach(t=>t.stop());recording=null;
+  mic.textContent='Записать голос';mic.classList.remove('recording');summary();
+ }
+}
+zoom.onclick=()=>zoom.close();
+$('#undo').onclick=()=>send({action:'undo'});
+$('#approve').onclick=()=>{
+ const empty=rows.find(r=>answer(r.id).choice==='custom'&&!answer(r.id).text.trim()&&!(answer(r.id).omit??r.omit));
+ if(empty){cards.get(empty.id).custom.focus();alert('Заполните свой текст в № '+empty.id+' или выберите «Без текста».');return}
+ send({action:'approve'});
+};
+$('#retry').onclick=()=>{if(!state)return location.reload();failed=false;$('#error').hidden=true;pump()};
+const visible=()=>rows.find(r=>cards.get(r.id).c.getBoundingClientRect().bottom>$('header').offsetHeight+70)?.id;
+document.addEventListener('keydown',e=>{
+ if(e.code==='Space'&&recording?.held){e.preventDefault();return}
+ if(!state||zoom.open||e.target.matches('textarea,audio')||e.altKey||e.repeat)return;
+ if(e.ctrlKey||e.metaKey){if(e.code==='KeyZ'){e.preventDefault();$('#undo').click()}return}
+ const card=cards.get(current||visible());
+ if(!card)return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();const r=rows[rows.indexOf(card.r)+(e.key==='ArrowDown'?1:-1)];
+  if(r){current=r.id;const c=cards.get(current).c;c.focus({preventScroll:true});c.scrollIntoView()}
+ }else if(e.code==='KeyX')card.toggle.click();
+ else if(!trim&&/^[0-5]$/.test(e.key))card.choices.get(+e.key)?.click();
+ else if(e.code==='Space'&&!e.target.matches('button,summary,a')){
+  e.preventDefault();if(trim)card.toggle.click();else if(!recording){record(card);if(recording)recording.held=true}
+ }
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&recording?.held)stop()});
+window.addEventListener('blur',()=>{if(recording?.held)stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();pump()}});
+window.addEventListener('beforeunload',e=>{if(queue.length||recording){e.preventDefault();e.returnValue=''}});
+history.scrollRestoration='manual';
+const storageKey='review:'+location.pathname;
+new ResizeObserver(()=>document.documentElement.style.setProperty('--top',($('header').offsetHeight+10)+'px')).observe($('header'));
+(async()=>{
+ try{
+  const res=await fetch('api');if(!res.ok)throw Error();
+  state=await res.json();rows=state.rows;trim=state.mode==='trim';
+  $('#hint').textContent='↑ ↓ — листать · X — убрать или вернуть. '+(trim?'Переключатель включён у исключённых остановок.':'1–5 — выбрать · 0 — без текста · удерживайте пробел для записи голоса. ')+
+   ' Правки сохраняются на этом компьютере. После изменений утвердите всю таблицу заново.';
+  rows.forEach(add);summary();
+  let last=state.last;try{last=Number(localStorage.getItem(storageKey))||last}catch{}
+  requestAnimationFrame(()=>{cards.get(last)?.c.scrollIntoView();current=last||rows[0].id});
+  addEventListener('scroll',()=>{current=visible();try{localStorage.setItem(storageKey,current)}catch{}},{passive:true});
+ }catch{state=null;$('#error').hidden=false;$('#error span').textContent='Не удалось загрузить таблицу.'}
+})();
+</script>
+</html>
