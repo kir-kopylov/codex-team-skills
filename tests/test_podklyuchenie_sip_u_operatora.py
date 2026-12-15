@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
-from conftest import ROOT
+from conftest import ROOT, load_registry
 
 
 SKILL_DIR = (
@@ -42,7 +43,14 @@ def test_known_megafon_exceptions_are_preserved() -> None:
     data = yaml.safe_load((SKILL_DIR / "known-exceptions.yaml").read_text(encoding="utf-8"))
     exceptions = data["exceptions"]
 
-    assert len(exceptions) == 6
+    assert len(exceptions) >= 6
+    registered = set(load_registry(SKILL_DIR)["example_files"])
+    for index, item in enumerate(exceptions):
+        assert item not in exceptions[:index]
+        for source in re.findall(r"\bexamples/[\w./-]+\.md\b", item["source_example"]):
+            assert source in registered
+            assert (SKILL_DIR / source).is_file()
+
     combined = "\n".join(
         " ".join(str(value) for value in item.values()) for item in exceptions
     ).lower()
