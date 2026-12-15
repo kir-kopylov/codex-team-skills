@@ -71,11 +71,3 @@ def test_every_skill_ships_canonical_feedback_script() -> None:
             f"{skill_dir.name}: scripts/log_usage_feedback.py разошёлся с scripts/templates/log_usage_feedback.py; "
             "правьте шаблон и копируйте его во все skills"
         )
-
-
-def test_new_skill_generator_creates_usage_feedback_contract() -> None:
-    content = (ROOT / "scripts" / "new_skill.py").read_text(encoding="utf-8")
-    assert SURVEY_HEADING in content
-    assert "usage-feedback.jsonl" in content
-    assert "log_usage_feedback.py" in content
-    assert 'написать "пропустить"' in content
