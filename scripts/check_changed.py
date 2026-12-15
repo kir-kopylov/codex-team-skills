@@ -73,6 +73,9 @@ TEST_OWNERS = {
     "test_veer_resheniy_do_chertezha.py": {"veer-resheniy-do-chertezha"},
     "test_verdikt_po_otstavshey_vetke.py": {"verdikt-po-otstavshey-vetke"},
     "test_verstka_docx_po_standartu.py": {"verstka-docx-po-standartu", "smeta-remonta-do-dogovora"},
+    "test_wallpaper_calendar.py": {"svyaznye-oboi-iz-tem"},
+    "test_wallpaper_panorama.py": {"svyaznye-oboi-iz-tem"},
+    "test_wallpaper_style_history.py": {"svyaznye-oboi-iz-tem"},
 }
 CATALOG_TESTS = {
     "test_dobavlenie_navyka_v_biblioteku_review_loop.py",
