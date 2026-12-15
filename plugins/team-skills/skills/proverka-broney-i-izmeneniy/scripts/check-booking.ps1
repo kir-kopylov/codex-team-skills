@@ -12,23 +12,38 @@ param(
     [ValidateNotNullOrEmpty()][string]$City,
     [ValidateRange(12,23)][int]$NightStartHour = 22,
     [ValidateRange(1,12)][int]$NightEndHour = 6,
-    [datetime]$AvailableUntil
+    [datetime]$AvailableUntil,
+    [switch]$BookingGrid,
+    [ValidateNotNullOrEmpty()][ValidateRange(1,2147483647)][int[]]$ApartmentIds
 )
+$cityArgs = @{}
+if ($BookingGrid) {
+    if (-not $City -or $ValidateOnly -or $PSBoundParameters.ContainsKey('AvailableUntil') -or
+        $PSBoundParameters.ContainsKey('NightStartHour') -or $PSBoundParameters.ContainsKey('NightEndHour')) {
+        throw 'Для шахматки нужен город. Проверка профиля, свободного окна и отчёт по ночам запускаются отдельно.'
+    }
+    if ($PSBoundParameters.ContainsKey('Until') -eq $PSBoundParameters.ContainsKey('HorizonDays')) {
+        throw 'Укажите для шахматки либо Until (конец периода), либо HorizonDays (число дней).'
+    }
+    $cityArgs.BookingGrid = $true
+    $cityArgs.ApartmentIds = $ApartmentIds
+} elseif ($PSBoundParameters.ContainsKey('ApartmentIds')) {
+    throw 'Отбор квартир по номерам ID применяется только с BookingGrid.'
+}
 if (-not $ValidateOnly -and -not ($Address -or $BookingId -or $City)) { throw 'Укажите город, адрес или номер заявки.' }
 if ($Address -and $BookingId) { throw 'Укажите либо адрес, либо номер заявки.' }
-if ($City -and ($Address -or $BookingId -or $IncludeHistory -or $PSBoundParameters.ContainsKey('HorizonDays'))) {
+if ($City -and ($Address -or $BookingId -or $IncludeHistory -or (-not $BookingGrid -and $PSBoundParameters.ContainsKey('HorizonDays')))) {
     throw 'Для города укажите даты ночей через From и Until. Адрес, номер заявки, IncludeHistory и HorizonDays относятся к другим режимам.'
 }
 if (-not $City -and ($PSBoundParameters.ContainsKey('NightStartHour') -or $PSBoundParameters.ContainsKey('NightEndHour'))) {
     throw 'Границы ночи применяются только при поиске по городу.'
 }
-$availabilityArgs = @{}
 if ($PSBoundParameters.ContainsKey('AvailableUntil')) {
     if (-not $City -or $PSBoundParameters.ContainsKey('From') -or $PSBoundParameters.ContainsKey('Until') -or
         $PSBoundParameters.ContainsKey('NightStartHour') -or $PSBoundParameters.ContainsKey('NightEndHour')) {
         throw 'AvailableUntil требует город и не сочетается с датами From/Until или часами ночного отчёта.'
     }
-    $availabilityArgs.AvailableUntil = $AvailableUntil
+    $cityArgs.AvailableUntil = $AvailableUntil
 }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
@@ -103,7 +118,11 @@ try {
     $now = @(Read-Query 'select current_timestamp as DB_TIME from rdb$database')
     $dbTime = [datetime]$now[0].DB_TIME
     if ($City) {
-        & (Join-Path $PSScriptRoot 'city-nights.ps1') -City $City -Cities $profile.Cities -From $From -Until $Until -DbTime $dbTime -StartHour $NightStartHour -EndHour $NightEndHour @availabilityArgs |
+        if ($BookingGrid) {
+            if ($From -eq [datetime]::MinValue) { $From = $dbTime.Date }
+            if ($PSBoundParameters.ContainsKey('HorizonDays')) { $Until = $From.AddDays($HorizonDays) }
+        }
+        & (Join-Path $PSScriptRoot 'city-nights.ps1') -City $City -Cities $profile.Cities -From $From -Until $Until -DbTime $dbTime -StartHour $NightStartHour -EndHour $NightEndHour @cityArgs |
             ConvertTo-Json -Depth 8
         return
     }

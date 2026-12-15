@@ -1,5 +1,9 @@
 # Вызывается из check-booking.ps1 внутри его читающей транзакции через Read-Query.
-param([string]$City, $Cities, [datetime]$From, [datetime]$Until, [datetime]$DbTime, [int]$StartHour, [int]$EndHour, [datetime]$AvailableUntil)
+param(
+    [string]$City, $Cities, [datetime]$From, [datetime]$Until, [datetime]$DbTime,
+    [int]$StartHour, [int]$EndHour, [datetime]$AvailableUntil,
+    [switch]$BookingGrid, [int[]]$ApartmentIds
+)
 
 function Get-PositiveId($value) {
     $id = 0
@@ -38,7 +42,13 @@ function Get-WindowOverlaps($Rows, [datetime]$Start, [datetime]$End) {
 }
 
 $checkAvailability = $PSBoundParameters.ContainsKey('AvailableUntil')
-if ($checkAvailability) {
+if ($BookingGrid) {
+    if ($From -eq [datetime]::MinValue -or $Until -le $From -or ($Until - $From).TotalDays -gt 90) {
+        throw 'Для шахматки задайте положительный период продолжительностью до 90 суток.'
+    }
+    $queryStart = $From
+    $queryEnd = $Until
+} elseif ($checkAvailability) {
     if ($AvailableUntil -le $DbTime -or $AvailableUntil -gt $DbTime.AddDays(90)) {
         throw 'Дата и время выезда должны быть позже DB_TIME и не дальше 90 суток от него.'
     }
@@ -88,6 +98,11 @@ $units = @(Read-Query "select k.ID,k.ADR from KV k where $predicate order by k.I
 if (-not $units.Count -or ($include -and $units.Count -ne $ids.Count)) {
     throw 'Городской фонд пуст или часть выбранных квартир не соответствует активному фонду филиала и владельца.'
 }
+if ($BookingGrid -and $ApartmentIds.Count) {
+    $selected = @($ApartmentIds | Sort-Object -Unique)
+    $units = @($units | Where-Object { $_.ID -in $selected })
+    if ($units.Count -ne $selected.Count) { throw 'Часть выбранных квартир отсутствует в городском фонде.' }
+}
 
 $params.since = $queryStart
 $params.until_time = $queryEnd
@@ -109,6 +124,7 @@ where $predicate $distinct and (
 order by z.KV,z.IN_TM,z.ID
 "@
     foreach ($row in (Read-Query $sql $params)) {
+        if ($ApartmentIds.Count -and -not $byUnit.ContainsKey($row.KV)) { continue }
         $kind = Get-UseKind $row
         if ($kind -eq 'Ignored') { continue }
         if ($null -eq $row.IN_TM -or $null -eq $row.OUT_TM -or $row.OUT_TM -le $row.IN_TM) {
@@ -117,6 +133,20 @@ order by z.KV,z.IN_TM,z.ID
         $row | Add-Member -NotePropertyName Kind -NotePropertyValue $kind
         $byUnit[$row.KV].Add($row)
     }
+}
+
+if ($BookingGrid) {
+    # Один интервал на событие, включая дневные заявки и пустые строки фонда.
+    $apartments = foreach ($unit in $units) {
+        $requests = @(Get-WindowOverlaps $byUnit[$unit.ID] $queryStart $queryEnd |
+            Select-Object Kind, STATUS_NAME, IN_TM, OUT_TM)
+        [pscustomobject]@{ID=$unit.ID; Address=$unit.ADR; RequestCount=$requests.Count; Requests=$requests}
+    }
+    [pscustomobject]@{
+        City=$City; DB_TIME=$DbTime; WindowStart=$queryStart; WindowEnd=$queryEnd
+        ApartmentCount=$units.Count; Apartments=@($apartments)
+    }
+    return
 }
 
 if ($checkAvailability) {
