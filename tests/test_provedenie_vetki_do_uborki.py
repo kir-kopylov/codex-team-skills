@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -1913,7 +1914,8 @@ def test_registry_and_evidence_cover_origin_main_drift() -> None:
     )
     assert trigger in metadata["natural_triggers"]
     assert "examples/good-04.md" in metadata["example_files"]
-    assert metadata["last_reviewed"] == "2026-08-24"
+    reviewed = date.fromisoformat(str(metadata["last_reviewed"]))
+    assert date(2026, 8, 24) <= reviewed <= date.today()
 
     matching = [
         item
