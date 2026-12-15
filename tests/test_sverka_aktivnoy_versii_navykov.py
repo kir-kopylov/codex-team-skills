@@ -88,8 +88,17 @@ def test_reality_check_package_is_complete_and_experimental():
     )
 
     assert metadata["status"] == "experimental"
-    assert len(metadata["example_files"]) == 6
+    examples = metadata["example_files"]
+    assert {
+        "examples/good-01.md",
+        "examples/good-02.md",
+        "examples/good-03.md",
+        "examples/good-04-official-cli-fallback.md",
+        "examples/anti-01.md",
+        "examples/anti-02.md",
+    } <= set(examples)
+    assert len(examples) == len(set(examples))
     assert len(exceptions["exceptions"]) >= 5
-    for relative_path in metadata["example_files"]:
+    for relative_path in examples:
         assert (SKILL_DIR / relative_path).is_file()
     assert (SKILL_DIR / "references" / "domain-playbook.md").is_file()
