@@ -165,9 +165,12 @@ def test_generated_skill_md_has_valid_shape(monkeypatch, tmp_path) -> None:
 
     # контракт логирования сбоев
     assert "## Логирование Сбоев" in body
-    assert "known-exceptions.yaml" in body
-    assert "exception-log.jsonl" in body
-    assert "Raw logs не коммитить" in body
+    logging_section = body.split("## Логирование Сбоев", 1)[1].split("\n## ", 1)[0]
+    assert "known-exceptions.yaml" in logging_section
+    log_path = f"~/.codex/skill-runs/{skill_dir.name}/exception-log.jsonl"
+    words = logging_section.replace("<skill-name>", skill_dir.name).split()
+    assert log_path in {word.strip("`.,:;()") for word in words}
+    assert "Raw logs не коммитить" in logging_section
 
     # контракт опроса после использования (как требует test_usage_feedback)
     assert body.index("## Опрос После Использования") < body.index("## Логирование Сбоев")
@@ -175,7 +178,7 @@ def test_generated_skill_md_has_valid_shape(monkeypatch, tmp_path) -> None:
     for phrase in (
         "1. Что в работе этого навыка было полезно?",
         "2. Что стоит доработать в процедуре или формате ответа?",
-        '"пропустить"',
+        'написать "пропустить"',
         "~/.codex/skill-runs/shape-check/usage-feedback.jsonl",
         "scripts/log_usage_feedback.py",
         "не делайте вид, что лог сохранён",
