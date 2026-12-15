@@ -2,11 +2,14 @@
 from __future__ import annotations
 from contextlib import closing
 import json
+import runpy
 import shutil
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 import pytest
+from PIL import Image, ImageColor
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'plugins/team-skills/skills/proverka-broney-i-izmeneniy/scripts/check-booking.ps1'
@@ -70,12 +73,13 @@ def city_request(number, unit, arrival, departure, status="Заселение", 
 
 
 def city_report(tmp_path, units, bookings, *, first="2030-06-10", until="2030-06-13",
-                db_time="2030-06-13T10:00", events=(), available_until=""):
+                db_time="2030-06-13T10:00", events=(), available_until="", grid=False, apartment_ids=()):
     # Подменена только выборка строк. Классификация, календарь и переходы выполняет код навыка.
     fixture = tmp_path / "data.json"
     fixture.write_text(json.dumps({
         "units": [{"ID": n, "ADR": f"Учебная {n}"} for n in units],
         "bookings": bookings, "events": events,
+        "grid": grid, "apartment_ids": apartment_ids,
     }, ensure_ascii=False), encoding="utf-8")
     runner = tmp_path / "run-city.ps1"
     runner.write_text("""
@@ -104,6 +108,10 @@ function Read-Query($sql, $parameters) {
 }
 $cities = [pscustomobject]@{'Тест'=[pscustomobject]@{BranchId=7;OwnerId=9}}
 $modeArgs = if ($AvailableUntil) { @{AvailableUntil=$AvailableUntil} } else { @{} }
+if ($data.grid) {
+    $modeArgs.BookingGrid = $true
+    if ($data.apartment_ids) { $modeArgs.ApartmentIds = $data.apartment_ids }
+}
 & $Script -City 'Тест' -Cities $cities -From $First -Until $Until -DbTime $Now -StartHour 22 -EndHour 6 @modeArgs | ConvertTo-Json -Depth 8
 """, encoding="utf-8")
     output = subprocess.run(
@@ -112,6 +120,93 @@ $modeArgs = if ($AvailableUntil) { @{AvailableUntil=$AvailableUntil} } else { @{
         check=True, capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
     return json.loads(output.stdout)
+
+
+GRID = SCRIPT.with_name("booking_grid.py")
+
+
+def test_five_day_grid_keeps_full_portfolio_daytime_events_and_overlaps(tmp_path):
+    report = city_report(tmp_path, [1, 2, 3], [
+        city_request(71, 1, "2030-06-09T14:00", "2030-06-10T12:00"),
+        city_request(72, 1, "2030-06-10T12:00", "2030-06-10T15:00", "Уборка прогнозная", STATUS_TYPE=4),
+        city_request(73, 1, "2030-06-10T15:00", "2030-06-11T12:00", "Подтверждена"),
+        city_request(74, 1, "2030-06-10T20:00", "2030-06-12T12:00", "Ремонт", STATUS_TYPE=6),
+        city_request(75, 2, "2030-06-14T20:00", "2030-06-16T12:00", CHANNEL="Сотрудник компании", ZERO_CHARGE=1),
+        city_request(76, 3, "2030-06-09T14:00", "2030-06-10T00:00"),
+        city_request(77, 3, "2030-06-15T00:00", "2030-06-16T12:00"),
+        city_request(78, 3, "2030-06-12T09:00", "2030-06-12T17:00", OTBOY="T"),
+    ], db_time="2030-06-09T23:10", until="2030-06-15", grid=True)
+    assert report["ApartmentCount"] == 3
+    assert [u["RequestCount"] for u in report["Apartments"]] == [4, 1, 0]
+    assert report["Apartments"][2]["Requests"] == []
+    assert set(report["Apartments"][0]["Requests"][0]) == {"Kind", "STATUS_NAME", "IN_TM", "OUT_TM"}
+    for source in ("ZAIVKA", "ARH_ZAIVKA"):
+        params = json.loads((tmp_path / f"data.json.{source}.params.json").read_text(encoding="utf-8"))
+        assert params["since"] == report["WindowStart"] == "2030-06-10T00:00:00"
+        assert params["until_time"] == report["WindowEnd"] == "2030-06-15T00:00:00"
+    output = tmp_path / "шахматка.png"
+    subprocess.run([sys.executable, str(GRID), str(output)], check=True,
+                   input=json.dumps(report, ensure_ascii=False).encode("utf-8"), timeout=30)
+    grid = runpy.run_path(str(GRID))
+    colors = {k: ImageColor.getrgb(c) for k, (_, c) in grid["STYLES"].items()}
+    with Image.open(output) as image:
+        assert image.format == "PNG"
+        x = image.width - grid["PAD"] - 1200  # пять дней, 10 пикселей на час
+        y = grid["TOP"] + 14
+        assert image.getpixel((x + 119, y)) == colors["Stay"]
+        assert image.getpixel((x + 121, y)) == colors["Cleaning"]
+        assert image.getpixel((x + 151, y)) == colors["Guest"]
+        assert image.getpixel((x + 210, y)) == colors["Guest"]
+        assert image.getpixel((x + 210, y + grid["TRACK"])) == colors["Blocked"]
+        assert image.getpixel((x + 400, y)) != colors["Free"]  # вторая полоса всё ещё занята
+        assert image.getpixel((x + 610, y)) == colors["Free"]
+        assert image.getpixel((x + 1190, image.height - 56 - 58 - 15)) == colors["InternalStay"]
+        assert image.getpixel((x + 1190, image.height - 56 - 15)) == colors["Free"]
+
+
+def test_grid_moves_arrival_by_exactly_72_hours_without_moving_checkout(tmp_path):
+    grid = runpy.run_path(str(GRID))
+    color = ImageColor.getrgb(grid["STYLES"]["Guest"][1])
+
+    def edges(arrival):
+        report = city_report(tmp_path, [1, 2], [
+            city_request(81, 1, "2030-06-10T00:00", "2030-06-14T00:00"),
+            city_request(82, 2, arrival, "2030-06-14T12:00", "Резерв"),
+        ], grid=True, apartment_ids=[2], until="2030-06-15")
+        assert [u["ID"] for u in report["Apartments"]] == [2]
+        image = grid["render"](report)
+        line = [x for x in range(image.width) if image.getpixel((x, grid["TOP"] + 14)) == color]
+        return min(line), max(line)
+
+    early, end = edges("2030-06-10T09:30")
+    late, same_end = edges("2030-06-13T09:30")
+    assert late - early == 72 * 10
+    assert end == same_end
+
+
+def test_grid_does_not_infer_arrival_or_vacancy_from_unreliable_data(tmp_path):
+    report = city_report(tmp_path, [1, 2, 3], [
+        city_request(91, 1, "2030-06-10T23:00", "2030-06-12T12:00", "Подтверждена"),
+        city_request(92, 2, "2030-06-10T19:00", "2030-06-11T12:00", "Особый статус"),
+        city_request(93, 3, None, None),
+    ], grid=True, db_time="2030-06-10T23:10")
+    grid = runpy.run_path(str(GRID))
+    image = grid["render"](report)
+    x = image.width - grid["PAD"] - 1200 + 410
+    for index, kind in enumerate(("Guest", "Unknown", "Unknown")):
+        assert image.getpixel((x, grid["TOP"] + index * 58 + 14)) == ImageColor.getrgb(grid["STYLES"][kind][1])
+    report["Apartments"][0]["Requests"].clear()
+    with pytest.raises(ValueError, match="Неполный список заявок"):
+        grid["render"](report)
+    report["Apartments"].pop()
+    with pytest.raises(ValueError, match="список квартир"):
+        grid["render"](report)
+    with pytest.raises(subprocess.CalledProcessError):
+        city_report(tmp_path, [1], [], grid=True, apartment_ids=[1, 2])
+    result = run("-City", "Тест", "-BookingGrid", "-ConfigPath", "absent.json")
+    assert result.returncode != 0 and "HorizonDays" in result.stderr
+    result = run("-City", "Тест", "-BookingGrid", "-HorizonDays", "5", "-ApartmentIds", "0", "-ConfigPath", "absent.json")
+    assert result.returncode != 0 and "ApartmentIds" in result.stderr and "Resolve-Path" not in result.stderr
 
 
 def test_three_nights_counts_and_transitions_follow_the_same_apartments(tmp_path):
