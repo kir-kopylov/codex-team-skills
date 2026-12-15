@@ -12,6 +12,7 @@ permissions:
 jobs:
   pr-governance:
     name: PR title/body governance
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
@@ -107,6 +108,6 @@ jobs:
           dest="$(mktemp -d -t 'claude skills test.XXXXXX')"
           mkdir -p "$dest/local-only"
           printf '%s\n' '---' 'name: local-only' 'description: local only' '---' '# Local Only' > "$dest/local-only/SKILL.md"
-          CLAUDE_SKILLS_DIR="$dest" ./scripts/pull-skills.sh
+          TEAM_SKILLS_PULL=0 CLAUDE_SKILLS_DIR="$dest" ./scripts/pull-skills.sh
           test -f "$dest/dobavlenie-navyka-v-biblioteku/SKILL.md"
           test -f "$dest/local-only/SKILL.md"
