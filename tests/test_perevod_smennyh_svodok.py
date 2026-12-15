@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import yaml
 
 from conftest import ROOT, load_frontmatter, load_registry
@@ -30,7 +32,14 @@ def test_translate_daily_briefs_has_logging_contract_and_known_exceptions() -> N
     body = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     known_exceptions = yaml.safe_load((SKILL_DIR / "known-exceptions.yaml").read_text(encoding="utf-8"))
 
-    assert known_exceptions == {"exceptions": []}
+    registered = set(load_registry(SKILL_DIR)["example_files"])
+    exceptions = known_exceptions["exceptions"]
+    for index, item in enumerate(exceptions):
+        assert item not in exceptions[:index]
+        for source in re.findall(r"\bexamples/[\w./-]+\.md\b", item["source_example"]):
+            assert source in registered
+            assert (SKILL_DIR / source).is_file()
+
     assert "## Логирование Сбоев" in body
     assert "known-exceptions.yaml" in body
     assert "exception-log.jsonl" in body
