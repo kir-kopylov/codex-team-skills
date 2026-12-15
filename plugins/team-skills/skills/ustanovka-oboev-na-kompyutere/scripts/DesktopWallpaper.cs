@@ -34,15 +34,20 @@ namespace TeamWallpaper
     [ComImport, Guid("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD")]
     internal class DesktopWallpaperClass { }
 
+    public sealed class Display
+    {
+        public string Id;
+        public int X, Y, Width, Height, Scale;
+    }
+
     public sealed class Desktop
     {
         private readonly IDesktopWallpaper desktop = (IDesktopWallpaper)new DesktopWallpaperClass();
 
-        public string[] MonitorIds()
+        private IEnumerable<Display> Connected()
         {
             uint count;
             desktop.GetMonitorDevicePathCount(out count);
-            var ids = new List<string>();
             for (uint index = 0; index < count; index++)
             {
                 string id;
@@ -50,9 +55,49 @@ namespace TeamWallpaper
                 desktop.GetMonitorDevicePathAt(index, out id);
                 int status = desktop.GetMonitorRECT(id, out rect);
                 Marshal.ThrowExceptionForHR(status);
-                if (status == 0) ids.Add(id); // S_FALSE обозначает отключённый монитор.
+                if (status != 0) continue; // S_FALSE обозначает отключённый монитор.
+                yield return new Display {
+                    Id = id, X = rect.Left, Y = rect.Top,
+                    Width = rect.Right - rect.Left, Height = rect.Bottom - rect.Top
+                };
             }
+        }
+
+        public string[] MonitorIds()
+        {
+            var ids = new List<string>();
+            foreach (var display in Connected()) ids.Add(display.Id);
             return ids.ToArray();
+        }
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromRect(ref MonitorRect rect, uint flags);
+        [DllImport("shcore.dll")]
+        private static extern int GetScaleFactorForMonitor(IntPtr monitor, out int scale);
+
+        public Display[] Screens()
+        {
+            IntPtr previous = SetThreadDpiAwarenessContext(new IntPtr(-4));
+            if (previous == IntPtr.Zero) throw new InvalidOperationException("Не определён масштаб координат.");
+            try
+            {
+                var screens = new List<Display>();
+                foreach (var display in Connected())
+                {
+                    var rect = new MonitorRect {
+                        Left = display.X, Top = display.Y, Right = display.X + display.Width,
+                        Bottom = display.Y + display.Height
+                    };
+                    IntPtr monitor = MonitorFromRect(ref rect, 0);
+                    if (monitor == IntPtr.Zero || GetScaleFactorForMonitor(monitor, out display.Scale) != 0)
+                        throw new InvalidOperationException("Не определён масштаб монитора.");
+                    screens.Add(display);
+                }
+                return screens.ToArray();
+            }
+            finally { SetThreadDpiAwarenessContext(previous); }
         }
 
         public string GetPath(string id)
