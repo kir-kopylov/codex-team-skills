@@ -1,0 +1,18 @@
+{
+  "days": {"2028-03-14": 1, "2028-03-15": 2},
+  "events": [
+    {"day": "2028-03-14", "name": "День бумажных птиц", "place": "Сад", "kind": "Местный", "sources": [
+      {"url": "https://example.org/birds", "basis": "page", "date": "2028-03-14"}
+    ]},
+    {"day": "2028-03-14", "name": "День мостов", "place": "Город", "kind": "Шуточный", "sources": [
+      {"url": "https://example.org/bridges", "basis": "snippet", "date": "2028-03-14"},
+      {"url": "https://example.org/bridges", "basis": "page", "date": "2027-03-15"}
+    ]},
+    {"day": "2028-03-15", "name": "День бумажных птиц", "place": "Сад", "kind": "Местный", "sources": [
+      {"url": "https://example.org/birds", "basis": "page", "date": "2028-03-15"}
+    ]},
+    {"day": "2028-03-15", "name": "День парусов", "place": "Порт", "kind": "Тематический", "sources": [
+      {"url": "https://example.org/sails", "basis": "annual", "date": "03-15"}
+    ]}
+  ]
+}

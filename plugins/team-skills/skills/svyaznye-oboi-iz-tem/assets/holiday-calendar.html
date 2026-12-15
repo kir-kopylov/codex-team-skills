@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Темы для обоев</title>
+<style>
+*{box-sizing:border-box}body{max-width:76rem;margin:auto;padding:1.2rem;background:#faf9f4;color:#202e2c;font:1rem/1.5 system-ui}
+h1,h2{font-family:Georgia,serif;margin:.5rem 0}h2{border-bottom:2px solid #255f52}
+main{display:grid;grid-template-columns:3fr 2fr;gap:2rem}section{margin-bottom:2rem}
+header{background:#faf9f4;position:sticky;top:0;padding:.6rem 0}
+input[type=search],textarea{border:1px solid #72807c;border-radius:.3rem;width:100%;padding:.65rem;background:white;font:inherit}
+article{border-bottom:1px solid #d5dad6;padding:.65rem 0}
+article div{margin-left:1.8rem;font-size:.88rem;color:#4f5c58}
+label{cursor:pointer;display:block;padding:.2rem 0}input[type=checkbox]{accent-color:#255f52;width:1.1rem;height:1.1rem;vertical-align:middle;margin:0 .6rem 0 0}
+article:has(:checked){background:#e2f1e6}article:has(:disabled) strong,section p{color:#924317}
+a,small,code{color:#22584e}small{font:1rem system-ui;float:right}
+aside{position:sticky;align-self:start;top:6rem}
+button{color:white;background:#22584e;padding:.65rem .9rem;border:0;border-radius:.4rem;font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}#clear{color:#22584e;background:transparent}
+@media(max-width:46rem){main{display:block}aside{position:static}body{padding:.75rem}}
+</style>
+<h1>Темы для обоев</h1>
+<p>Отметьте нужное число тем для каждого дня. Даты, которые требуют проверки, показаны для справки. Скопируйте выбор в чат.</p>
+<header>
+<input type="search" aria-label="Поиск по календарю" placeholder="Название, дата, страна или код">
+<a href="#choice" id="progress"></a>
+</header>
+<main>
+<div id="list">
+<!--days-->
+</div>
+<aside id="choice">
+<h2>Мой выбор</h2>
+<textarea rows="9" readonly aria-label="Выбранные темы"></textarea>
+<button id="copy" disabled>Скопировать выбор</button>
+<button id="clear">Снять отметки</button>
+<p role="status"></p>
+</aside>
+</main>
+<script>
+const days = Array.from(document.querySelectorAll('section'));
+const field = document.querySelector('textarea');
+const copy = document.querySelector('#copy');
+const note = document.querySelector('[role=status]');
+const search = document.querySelector('input[type=search]');
+const normalize = value => value.toLocaleLowerCase('ru').replaceAll('ё', 'е');
+function update(){
+  const output = [];
+  let total = 0, visible = 0, complete = true;
+  const query = normalize(search.value.trim());
+  for(const day of days){
+    const limit = Number(day.dataset.count);
+    const taken = day.querySelectorAll('input:checked').length;
+    day.querySelector('small').textContent = 'Выбрано ' + taken + ' из ' + limit;
+    total += limit;
+    complete = complete && taken === limit;
+    for(const row of day.querySelectorAll('article')){
+      const box = row.querySelector('input');
+      row.hidden = !normalize(day.dataset.date + ' ' + day.querySelector('h2').firstChild.textContent + ' ' + row.textContent).includes(query);
+      if(!row.hidden) visible++;
+      if(box.checked) output.push(box.value + ' — ' + row.querySelector('strong').textContent + ' (' + row.querySelector('span').textContent + ')');
+    }
+    day.hidden = Boolean(query) && !day.querySelector('article:not([hidden])');
+  }
+  field.value = output.join('\n');
+  copy.disabled = !complete;
+  document.querySelector('#progress').textContent = 'Мой выбор · ' + output.length + ' из ' + total + ' · Показано позиций ' + visible;
+}
+document.querySelector('#list').addEventListener('change', event => {
+  const box = event.target, day = box.closest('section');
+  note.textContent = '';
+  if(box.checked && day.querySelectorAll('input:checked').length > Number(day.dataset.count)){
+    if(Number(day.dataset.count) === 1){
+      for(const other of day.querySelectorAll('input:checked')) other.checked = other === box;
+    }else{
+      box.checked = false;
+      note.textContent = 'На этот день уже набраны все темы. Сначала снимите одну отметку.';
+    }
+  }
+  update();
+});
+search.addEventListener('input', update);
+document.querySelector('#clear').onclick = () => {
+  for(const box of document.querySelectorAll('input:checked')) box.checked = false;
+  note.textContent = '';
+  update();
+};
+copy.onclick = async () => {
+  field.select();
+  try{
+    await navigator.clipboard.writeText(field.value);
+    note.textContent = 'Выбор скопирован. Вставьте его в чат.';
+  }catch{
+    note.textContent = 'Текст выделен. Скопируйте его вручную и вставьте в чат.';
+  }
+};
+update();
+</script>
+</html>

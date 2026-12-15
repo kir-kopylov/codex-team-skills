@@ -464,14 +464,20 @@ def test_exceptions_and_evaluation_cover_required_failure_classes() -> None:
     registered = set(load_registry(SKILL)["example_files"])
     exceptions = strict_yaml_load(read("known-exceptions.yaml"))["exceptions"]
 
-    assert len(exceptions) == 5
-    assert {
-        "examples/good-01.md",
-        "examples/good-02.md",
-        "examples/good-03.md",
-        "examples/good-04.md",
-    } <= {item["source_example"] for item in exceptions}
-    for item in exceptions:
+    assert len(exceptions) >= 5
+    for example, tag in (
+        ("examples/good-01.md", "PROXY_ONLY"),
+        ("examples/good-02.md", "test-contract-defect"),
+        ("examples/good-02.md", "stale-fixture"),
+        ("examples/good-03.md", "introduced-regression"),
+        ("examples/good-04.md", "UNVERIFIED"),
+    ):
+        assert any(
+            item["source_example"] == example and tag in re.findall(r"[\w-]+", item["do_next_time"])
+            for item in exceptions
+        ), (example, tag)
+    for index, item in enumerate(exceptions):
+        assert item not in exceptions[:index]
         assert item["source_example"] in registered
         assert (SKILL / item["source_example"]).is_file()
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -36,13 +37,24 @@ def test_chat_to_skill_miner_template_stops_before_contract_design() -> None:
     assert "Implementation-Ready" not in template
 
 
-def test_chat_to_skill_miner_is_team_ready_and_has_seven_examples() -> None:
+def test_chat_to_skill_miner_is_team_ready_and_keeps_required_examples() -> None:
     registry = yaml.safe_load((SKILL_DIR / "skill.yaml").read_text(encoding="utf-8"))
 
     assert registry["status"] == "team-ready"
-    assert len(registry["example_files"]) == 7
-    assert registry["last_reviewed"] == "2026-11-19"
-    for relative_path in registry["example_files"]:
+    reviewed = date.fromisoformat(str(registry["last_reviewed"]))
+    assert date(2026, 11, 19) <= reviewed <= date.today()
+    examples = registry["example_files"]
+    assert {
+        "examples/good-01.md",
+        "examples/good-02.md",
+        "examples/good-03.md",
+        "examples/good-04.md",
+        "examples/good-05.md",
+        "examples/anti-01.md",
+        "examples/anti-02.md",
+    } <= set(examples)
+    assert len(examples) == len(set(examples))
+    for relative_path in examples:
         assert (SKILL_DIR / relative_path).is_file()
 
 

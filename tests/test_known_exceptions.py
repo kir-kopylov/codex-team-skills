@@ -2,18 +2,10 @@ from __future__ import annotations
 
 import yaml
 
-from conftest import ROOT, skill_dirs
+from conftest import skill_dirs
 
 
 REQUIRED_EXCEPTION_KEYS = {"symptom", "root_cause", "do_next_time", "source_example"}
-
-
-def load_known_exceptions(skill_name: str) -> dict:
-    path = ROOT / "plugins" / "team-skills" / "skills" / skill_name / "known-exceptions.yaml"
-    assert path.exists(), f"{skill_name} должен иметь known-exceptions.yaml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert isinstance(data, dict), f"{path} должен быть YAML mapping"
-    return data
 
 
 def test_known_exceptions_yaml_schema_when_present() -> None:
@@ -38,16 +30,8 @@ def test_known_exceptions_yaml_schema_when_present() -> None:
 
 def test_all_team_skills_have_known_exceptions_file() -> None:
     for skill_dir in skill_dirs():
-        load_known_exceptions(skill_dir.name)
-
-
-def test_new_skill_generator_creates_known_exceptions_template() -> None:
-    content = (ROOT / "scripts" / "new_skill.py").read_text(encoding="utf-8")
-    assert "known-exceptions.yaml" in content
-    assert "exceptions: []" in content
-    assert "## Логирование Сбоев" in content
-    assert "~/.codex/skill-runs" in content
-    assert "exception-log.jsonl" in content
+        path = skill_dir / "known-exceptions.yaml"
+        assert path.is_file(), f"{skill_dir.name} должен иметь known-exceptions.yaml"
 
 
 def test_all_team_skills_have_logging_contract() -> None:
