@@ -51,6 +51,25 @@ def test_complete_receipt_and_bank_document_are_one_payment():
     assert data == before
 
 
+def test_two_items_and_installation_share_one_payment():
+    """В good-07 один платёж покрывает три позиции без возмещения."""
+    data = sample()
+    data['movements'] = data['movements'][:1]
+    data['claims'] = []
+    items = {'tv': '9000', 'bracket': '2000', 'installation': '1000'}
+    data['expenses'] = [
+        dict(data['expenses'][0], id=item, amount=amount) for item, amount in items.items()
+    ]
+    data['allocations'] = [
+        dict(data['allocations'][0], id=f'a-{item}', expense_id=item, amount=amount)
+        for item, amount in items.items()
+    ]
+    output = result(data)
+    assert known(output['expenses_as_of']) == '12000'
+    assert known(output['movements_as_of']['payment']) == '12000'
+    assert output['claims'] == []
+
+
 def test_missing_agreement_only_blocks_the_claim():
     data = sample()
     before = result(data)
