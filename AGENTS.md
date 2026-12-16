@@ -31,10 +31,10 @@ The repository intentionally serves two different runtimes from the same
 
 | Concern | Codex path | Claude Code path |
 | --- | --- | --- |
-| Plugin manifest | `plugins/team-skills/.codex-plugin/plugin.json` | `.claude-plugin/plugin.json` |
+| Plugin manifest | `plugins/team-skills/.codex-plugin/plugin.json` | `plugins/team-skills/.claude-plugin/plugin.json` |
 | Marketplace metadata | `.agents/plugins/marketplace.json` | `.claude-plugin/marketplace.json` |
-| Delivery | native Git marketplace through `codex plugin` | sync through `scripts/pull-skills.sh` |
-| Local skill destination | managed by the native Codex plugin system | `~/.claude/skills/` |
+| Delivery | native Git marketplace through `codex plugin` | native marketplace or folder sync via `scripts/pull-skills.sh` ([delivery rules](CONTRIBUTING.md#правила)) |
+| Local skill destination | managed by the native Codex plugin system | `~/.claude/skills/` (folder sync only) |
 
 The Claude Code manifest intentionally has no `version` field. The Codex
 manifest has a semver `version`. Preserve both rules exactly as documented and

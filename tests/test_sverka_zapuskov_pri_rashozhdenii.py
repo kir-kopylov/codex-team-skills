@@ -2,7 +2,7 @@
 
 Подстрока не различает утверждение и его отрицание. Причинные выводы и
 направление передачи задачи проверяются отдельными независимыми пробами по
-references/behavior-probe-batch.md навыка dobavlenie-navyka-v-biblioteku.
+методике добавления навыка в библиотеку (references/behavior-probe-batch.md).
 """
 
 from __future__ import annotations

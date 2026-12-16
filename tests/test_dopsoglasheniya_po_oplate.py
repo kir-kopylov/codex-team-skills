@@ -27,10 +27,7 @@ def test_dopsoglasheniya_generator_has_no_nul_bytes_and_compiles(tmp_path) -> No
 
 
 # --- поведенческие тесты генератора DOCX -----------------------------------
-# Запускают сам генератор (как тесты smeta-remonta-do-dogovora), а не только
-# проверяют, что он компилируется. Модуль импортирует python-docx на верхнем
-# уровне, поэтому без пакета тесты корректно скипаются.
-
+# Генератор импортирует python-docx при загрузке модуля.
 pytest.importorskip("docx")
 
 

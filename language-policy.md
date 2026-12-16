@@ -37,6 +37,7 @@
 
 ## Как Это Защищено
 
-CI запускает `pytest` на каждом Pull Request. Тест `test_language_policy.py` проверяет, что пользовательский слой проекта остаётся русскоязычным, а технические ключи и команды не переводятся.
+На каждом Pull Request CI запускает `pytest`. Тесты проверяют язык пользовательских текстов и сообщений генератора, а также сохранность технических ключей и команд.
 
-Отдельный workflow `.github/workflows/pr-language.yml` проверяет PR title/body и PR comments через `scripts/check_pr_language.py`. Он должен падать, если человекочитаемый текст PR выглядит англоязычным или не содержит русского текста.
+- Заголовок и описание PR проверяет `scripts/check_pr_governance.py metadata` в `.github/workflows/tests.yml`.
+- Комментарии и отзывы к PR проверяет `scripts/check_pr_language.py` в `.github/workflows/pr-language.yml`.

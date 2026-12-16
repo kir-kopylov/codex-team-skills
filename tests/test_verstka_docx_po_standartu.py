@@ -19,10 +19,7 @@ def test_render_docx_has_no_nul_bytes_and_compiles(tmp_path) -> None:
 
 
 # --- поведенческие тесты рендера -------------------------------------------
-# Запускают сам генератор (как тесты smeta-remonta-do-dogovora и dopsoglasheniya),
-# а не только проверяют компиляцию. Модуль импортирует python-docx на верхнем
-# уровне, поэтому без пакета тесты корректно скипаются.
-
+# Генератор импортирует python-docx при загрузке модуля.
 pytest.importorskip("docx")
 
 

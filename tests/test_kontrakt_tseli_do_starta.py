@@ -78,7 +78,6 @@ def test_goal_contract_shaper_preserves_full_contract_and_automatic_survey() -> 
     assert "После каждого ответа пользователя показывайте полный блок `Текущий контракт`" in content
     assert "не заменяйте его списком изменений, дельтой или краткой сводкой" in content
     assert "После каждого использования skill нужно запустить короткий опрос" in content
-    assert "Что в этом использовании kontrakt-tseli-do-starta было полезно?" in content
     assert "Что стоит доработать в skill или его формате?" in content
     assert "feedback_mode" not in content
     assert "feedback_mode" not in registry

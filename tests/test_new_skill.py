@@ -88,9 +88,12 @@ def test_write_new_refuses_to_overwrite(tmp_path) -> None:
 
 # --- сквозная генерация -----------------------------------------------------
 
-def test_generator_creates_expected_files(monkeypatch, tmp_path) -> None:
+def test_generator_creates_expected_files(monkeypatch, tmp_path, capsys) -> None:
     mod = _load_module()
     skill_dir = _generate(mod, monkeypatch, tmp_path, "Sample Skill")
+    output = capsys.readouterr().out
+    assert "Создан черновик skill" in output
+    assert "Дальше заполните" in output
     assert skill_dir.name == "sample-skill"
     for rel in (
         "SKILL.md",

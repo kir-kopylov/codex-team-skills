@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from conftest import ROOT, skill_dirs
@@ -56,10 +60,17 @@ def test_survey_comes_before_failure_logging() -> None:
         )
 
 
-def test_template_script_derives_skill_name_from_folder() -> None:
-    content = TEMPLATE_SCRIPT.read_text(encoding="utf-8")
-    assert "parents[1].name" in content, "шаблон скрипта должен выводить имя skill из имени папки, не хардкодить"
-    assert "usage-feedback.jsonl" in content
+def test_template_script_derives_skill_name_from_folder(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    for name in ("pervyy-navyk", "vtoroy-navyk"):
+        script = tmp_path / name / "scripts" / TEMPLATE_SCRIPT.name
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(TEMPLATE_SCRIPT, script)
+        subprocess.run([sys.executable, str(script), "--liked", "Полезно"], check=True)
+
+        log = tmp_path / ".codex" / "skill-runs" / name / "usage-feedback.jsonl"
+        assert json.loads(log.read_text(encoding="utf-8"))["skill"] == name
 
 
 def test_every_skill_ships_canonical_feedback_script() -> None:

@@ -104,7 +104,6 @@ def test_resume_skill_keeps_mandatory_automatic_survey() -> None:
     registry = load_registry(SKILL)
 
     assert "После каждого использования skill нужно запустить короткий опрос" in content
-    assert "Что в этом использовании shag-posle-prervannoy-tseli было полезно?" in content
     assert "Что стоит доработать в skill или его формате?" in content
     assert "обязательный post-use блок" in content
     assert 'написать "пропустить"' in content

@@ -166,13 +166,14 @@ def snapshot(path: Path) -> dict[str, bytes]:
     }
 
 
-def assert_rejected(brief: Path, out: Path) -> None:
+def assert_rejected(brief: Path, out: Path) -> subprocess.CompletedProcess[str]:
     before = snapshot(brief.parent)
     result = run_package(brief, out)
     assert result.returncode != 0, result.stdout
     assert result.stderr.strip(), "Отказ должен объяснять причину."
     assert not out.exists(), "Непригодная серия не должна оставлять выдачу."
     assert snapshot(brief.parent) == before
+    return result
 
 
 @pytest.mark.parametrize("create_zip", (False, True))
