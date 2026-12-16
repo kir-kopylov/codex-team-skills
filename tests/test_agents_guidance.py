@@ -10,7 +10,7 @@ def test_agents_guidance_routes_to_shared_contract() -> None:
 
     assert "The complete shared repository contract lives in `CLAUDE.md`" in text
     assert "plugins/team-skills/.codex-plugin/plugin.json" in text
-    assert ".claude-plugin/plugin.json" in text
+    assert "`plugins/team-skills/.claude-plugin/plugin.json`" in text
     assert ".agents/plugins/marketplace.json" in text
     assert ".claude-plugin/marketplace.json" in text
     assert "~/.claude/skills/" in text

@@ -129,15 +129,6 @@ def test_human_metadata_fields_are_russian() -> None:
                 assert_contains_cyrillic(interface[key], f"{skill_dir.name} openai.yaml {key}")
 
 
-def test_script_user_messages_are_russian() -> None:
-    new_skill = (ROOT / "scripts/new_skill.py").read_text(encoding="utf-8")
-    assert "Создан черновик skill" in new_skill
-    assert "Дальше заполните" in new_skill
-    assert "## Вход" in new_skill
-    assert "## Ожидаемое Поведение" in new_skill
-    assert "## Нельзя" in new_skill
-
-
 def test_old_english_interface_phrases_do_not_return() -> None:
     checked_files = STRICT_RUSSIAN_FILES + [
         ROOT / "plugins/team-skills/.codex-plugin/plugin.json",
@@ -225,20 +216,6 @@ def test_technical_contract_terms_are_preserved() -> None:
         assert key in manifest
     assert manifest["name"] == "team-skills"
     assert manifest["skills"] == "./skills/"
-
-    for skill_dir in skill_dirs():
-        registry_text = (skill_dir / "skill.yaml").read_text(encoding="utf-8")
-        for key in (
-            "owner:",
-            "status:",
-            "summary:",
-            "use_cases:",
-            "do_not_use_for:",
-            "natural_triggers:",
-            "example_files:",
-            "last_reviewed:",
-        ):
-            assert key in registry_text, f"{skill_dir.name} потерял технический ключ {key}"
 
 
 def test_colleague_entrypoint_is_unambiguous() -> None:

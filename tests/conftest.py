@@ -35,7 +35,7 @@ def load_registry(skill_dir: Path) -> dict:
 
 def assert_nonempty_list(data: dict, key: str, context: Path) -> None:
     value = data.get(key)
-    assert isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value), (
+    assert isinstance(value, list) and value and all(isinstance(item, str) and item.strip() for item in value), (
         f"{context}: {key} must be a non-empty string list"
     )
 

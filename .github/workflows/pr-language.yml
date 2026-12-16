@@ -52,15 +52,12 @@ jobs:
               event = json.load(handle)
 
           if event_name == "issue_comment":
-              title = ""
               body = event["comment"].get("body") or ""
               kind = "PR comment"
           elif event_name == "pull_request_review_comment":
-              title = ""
               body = event["comment"].get("body") or ""
               kind = "PR review comment"
           elif event_name == "pull_request_review":
-              title = ""
               body = event["review"].get("body") or ""
               kind = "PR review"
               if not body.strip():
@@ -74,8 +71,6 @@ jobs:
                   "scripts/check_pr_language.py",
                   "--kind",
                   kind,
-                  "--title",
-                  title,
                   "--body",
                   body,
               ],

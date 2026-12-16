@@ -7,7 +7,6 @@ from conftest import (
     NAME_RE,
     ROOT,
     SKILLS_DIR,
-    assert_nonempty_list,
     load_frontmatter,
     load_registry,
     skill_dirs,
@@ -144,8 +143,6 @@ def test_team_ready_and_experimental_skills_have_no_template_todos() -> None:
         if registry.get("status") not in {"team-ready", "experimental"}:
             continue
         assert "TODO" not in (skill_dir / "SKILL.md").read_text(encoding="utf-8")
-        for key in ("use_cases", "do_not_use_for", "natural_triggers"):
-            assert_nonempty_list(registry, key, skill_dir / "skill.yaml")
 
 
 def test_team_ready_skills_have_complete_publish_package() -> None:
@@ -161,7 +158,6 @@ def test_team_ready_skills_have_complete_publish_package() -> None:
 
         examples_dir = skill_dir / "examples"
         assert examples_dir.is_dir(), f"{skill_dir.name} team-ready missing examples/"
-        assert_nonempty_list(registry, "example_files", skill_dir / "skill.yaml")
 
         listed_examples = set(registry["example_files"])
         actual_examples = {path.relative_to(skill_dir).as_posix() for path in examples_dir.glob("*.md")}

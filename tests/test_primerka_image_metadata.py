@@ -251,8 +251,7 @@ def test_jpeg_comment_nul_cannot_hide_private_paths(tmp_path: Path, value: bytes
     raw = source.read_bytes()
     source.write_bytes(raw[:2] + b"\xff\xfe" + struct.pack(">H", len(value) + 2) + value + raw[2:])
 
-    assert_rejected(brief, tmp_path / "выдача")
-    result = run_package(brief, tmp_path / "выдача")
+    result = assert_rejected(brief, tmp_path / "выдача")
     assert "метадан" in result.stderr.lower()
     assert "Traceback" not in result.stderr
 
@@ -305,8 +304,7 @@ def test_exif_embedded_thumbnail_is_rejected_before_export(
         assert ifd1[513] == thumbnail_offset and ifd1[514] == len(thumbnail)
     assert comment in source.read_bytes()
 
-    assert_rejected(brief, tmp_path / "выдача")
-    result = run_package(brief, tmp_path / "выдача")
+    result = assert_rejected(brief, tmp_path / "выдача")
     assert "миниатюр" in result.stderr.lower()
     assert "Traceback" not in result.stderr
 
