@@ -8,11 +8,8 @@
   * хронология: ни одна расписка не датирована раньше договора;
   * единый адрес и имена во всех документах (по построению — из одного config).
 
-Вёрстка выполняется по стандарту оформления скилла `verstka-docx-po-standartu`, но БЕЗ
-runtime-зависимости: рендер встроен в этот файл, расписки формируются по образцу
-скилла `raspiska-o-poluchenii-deneg` (тот же текст блоков), без импорта его по
-пути. Скрипт не сочиняет недостающие данные: неизвестные личные поля остаются
-графой «____».
+Вёрстка встроена. Текст расписок формируется здесь по подтверждённым данным
+каждого платежа. Для незаполненного проекта укажите в JSON "draft": true.
 
 Использование:
     python build_package.py --config sdelka.json --out-dir ./out
@@ -22,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -171,6 +169,22 @@ def field(value: Any) -> str:
     return text or EMPTY
 
 
+def contract_text(cfg: dict[str, Any], key: str, description: str) -> str:
+    value = cfg.get(key)
+    if isinstance(value, str) and value.strip(" _\t\r\n"):
+        return value.strip()
+    if cfg.get("draft") is True and (value is None or isinstance(value, str)):
+        return EMPTY
+    raise ValueError(f"Уточните {description} ({key}) или явно запросите проект.")
+
+
+def work_list_ref(cfg: dict[str, Any]) -> str:
+    ref = contract_text(cfg, "work_list_ref", "ссылку на перечень работ")
+    if ref.casefold().startswith("перечень работ"):
+        return ref
+    return f"перечень работ ({ref})"
+
+
 def amount(digits: Any, words: Any, currency: str) -> str:
     return f"{digits} ({words}) {currency}"
 
@@ -209,15 +223,16 @@ def check_invariants(cfg: dict[str, Any]) -> None:
             "Расхождение нужно вынести пользователю, а не подгонять."
         )
 
-    # 2) хронология: платёж/расписка не раньше договора
+    # Договорный срок может отличаться от дня передачи денег.
     contract_dt = parse_date(require(cfg, "contract_date"), "contract_date")
     for i, p in enumerate(payments):
-        pay_dt = parse_date(p.get("date"), f"payments[{i}].date")
-        if pay_dt < contract_dt:
+        if p.get("date") is not None and parse_date(p["date"], f"payments[{i}].date") < contract_dt:
             raise ValueError(
                 f"Хронология нарушена: платёж {i + 1} датирован {p.get('date')} "
                 f"раньше договора ({cfg['contract_date']}). Вынести пользователю."
             )
+        if p.get("due_date") is not None:
+            parse_date(p["due_date"], f"payments[{i}].due_date")
 
 
 def build_contract_structure(cfg: dict[str, Any]) -> dict:
@@ -227,35 +242,38 @@ def build_contract_structure(cfg: dict[str, Any]) -> dict:
     customer = require(cfg, "customer")
     contractor = require(cfg, "contractor")
     address = require(cfg, "address")
-    work_list = field(cfg.get("work_list_ref"))
+    work_list = work_list_ref(cfg)
+    responsibility = contract_text(cfg, "responsibility", "условия ответственности сторон")
+    work_terms = contract_text(cfg, "work_terms", "сроки выполнения работ")
     currency = require(cfg, "currency")
     total = amount(require(cfg, "total_digits"), require(cfg, "total_words"), currency)
 
+    prefix = "ПРОЕКТ — " if cfg.get("draft") is True else ""
     blocks: list[dict] = [
-        {"type": "title", "text": f"ДОГОВОР ОКАЗАНИЯ УСЛУГ ПО РЕМОНТУ № {number}"},
+        {"type": "title", "text": f"{prefix}ДОГОВОР ОКАЗАНИЯ УСЛУГ ПО РЕМОНТУ № {number}"},
         {"type": "spacer"},
         {"type": "city_date", "city": city, "date": contract_date},
         {"type": "heading", "text": "1. Предмет договора"},
         {"type": "para", "text": (
             f"Исполнитель {contractor} обязуется выполнить работы по ремонту по адресу: "
-            f"{address}, в объёме согласно перечню работ ({work_list}), а Заказчик "
-            f"{customer} — принять и оплатить их."
+            f"{address}, а Заказчик {customer} — принять и оплатить их. "
+            f"Объём работ определяет {work_list}."
         )},
         {"type": "heading", "text": "2. Цена и порядок оплаты"},
         {"type": "para", "text": f"Общая стоимость работ составляет {total}. Оплата производится в следующем порядке:"},
     ]
     for i, p in enumerate(cfg["payments"], start=1):
-        line = amount(p.get("amount_digits"), p.get("amount_words"), currency)
+        line = amount(p["amount_digits"], require(p, "amount_words"), currency)
+        deadline = f" в срок до {p['due_date']}" if p.get("due_date") else ""
         blocks.append({"type": "para", "text": (
-            f"{i}) {field(p.get('label'))}: {line} в срок до {field(p.get('date'))}."
+            f"{i}) {field(p.get('label'))}: {line}{deadline}."
         )})
     blocks += [
-        {"type": "heading", "text": "3. Сроки и приёмка"},
-        {"type": "para", "text": (
-            f"Срок выполнения работ: с {EMPTY} по {EMPTY}. Приёмка выполненных работ "
-            "оформляется актом со ссылкой на настоящий договор и перечень работ."
-        )},
-        {"type": "heading", "text": "4. Реквизиты и подписи сторон"},
+        {"type": "heading", "text": "3. Сроки выполнения работ"},
+        {"type": "para", "text": work_terms},
+        {"type": "heading", "text": "4. Ответственность сторон"},
+        {"type": "para", "text": responsibility},
+        {"type": "heading", "text": "5. Реквизиты и подписи сторон"},
         {"type": "para", "text": f"Заказчик: {customer}, ИИН {EMPTY}, адрес {EMPTY}."},
         {"type": "para", "text": f"Исполнитель: {contractor}, ИИН {EMPTY}, адрес {EMPTY}."},
         {"type": "spacer"},
@@ -267,32 +285,63 @@ def build_contract_structure(cfg: dict[str, Any]) -> dict:
     return {"blocks": blocks}
 
 
-def build_receipt_structure(cfg: dict[str, Any], payment: dict[str, Any], is_last: bool) -> dict:
-    """Расписка по образцу скилла raspiska-o-poluchenii-deneg (тот же текст блоков)."""
+def build_receipt_structure(cfg: dict[str, Any], payment: dict[str, Any]) -> dict:
+    """Свидетельство получения или явно запрошенный бланк для будущей оплаты."""
+    draft = cfg.get("draft") is True
+    received = payment.get("received", False)
+    if not isinstance(received, bool) or (not received and not draft):
+        raise ValueError("Уточните факт получения денег (received). Для бланка укажите draft: true.")
+    statement = payment.get("payee_statement")
+    if statement is not None and (not received or not isinstance(statement, str) or not statement.strip()):
+        raise ValueError("payee_statement допускается только как текст получателя по полученному платежу.")
+
     number = field(cfg.get("contract_number"))
     currency = require(cfg, "currency")
     payer = field(cfg.get("customer"))
     payee = field(cfg.get("contractor"))
-    line = amount(payment.get("amount_digits"), payment.get("amount_words"), currency)
+    line = amount(require(payment, "amount_digits"), require(payment, "amount_words"), currency)
     purpose = f"{field(payment.get('label'))} по адресу {require(cfg, 'address')}"
-    basis = f"договор оказания услуг по ремонту от {require(cfg, 'contract_date')} № {number}"
+    basis = (
+        f"договор оказания услуг по ремонту от {require(cfg, 'contract_date')} № {number} "
+        f"и {work_list_ref(cfg)}"
+    )
+
+    if received:
+        paid = parse_date(require(payment, "date"), "date")
+        if paid.date() > datetime.now().date():
+            raise ValueError("Дата получения денег в будущем. Уточните факт платежа.")
+        issued = field(payment.get("receipt_date"))
+        if not draft or issued != EMPTY:
+            if parse_date(issued, "receipt_date") < paid:
+                raise ValueError("Хронология нарушена: дата расписки раньше получения денег.")
+        title = "РАСПИСКА О ПОЛУЧЕНИИ ДЕНЕГ"
+        if draft:
+            title = "ПРОЕКТ — " + title
+        body = (
+            f"Я, {payee}, подтверждаю получение суммы {line}. "
+            f"Дата получения — {payment['date']}. Плательщик — {payer}."
+        )
+    else:
+        title = "БЛАНК РАСПИСКИ — ПОЛУЧЕНИЕ ДЕНЕГ НЕ ПОДТВЕРЖДЕНО"
+        issued = EMPTY
+        body = (
+            f"Плательщик — {payer}. Получатель — {payee}. "
+            f"Сумма платежа — {line}. Дата получения — {EMPTY}."
+        )
 
     blocks: list[dict] = [
-        {"type": "title", "text": "РАСПИСКА О ПОЛУЧЕНИИ ДЕНЕГ"},
+        {"type": "title", "text": title},
         {"type": "spacer"},
-        {"type": "city_date", "city": require(cfg, "city"), "date": field(payment.get("date"))},
-        {"type": "para", "text": (
-            f"Я, {payee}, получил(а) от {payer} денежные средства в сумме {line} "
-            f"в качестве: {purpose}."
-        )},
+        {"type": "city_date", "city": require(cfg, "city"), "date": issued},
+        {"type": "para", "text": f"{body} Назначение платежа — {purpose}."},
         {"type": "para", "text": f"Основание: {basis}."},
     ]
-    if is_last:
-        blocks.append({"type": "para", "text": "Денежные средства получены полностью, претензий не имею."})
+    if statement:
+        blocks.append({"type": "para", "text": statement})
     blocks.append({"type": "spacer"})
     blocks.append({"type": "signature_table", "rows": [
-        ["Передал:", f"{payer} / {EMPTY}"],
-        ["Получил:", f"{payee} / {EMPTY}"],
+        ["Плательщик:", f"{payer} / {EMPTY}"],
+        ["Получатель:", f"{payee} / {EMPTY}"],
     ]})
     return {"blocks": blocks}
 
@@ -300,22 +349,13 @@ def build_receipt_structure(cfg: dict[str, Any], payment: dict[str, Any], is_las
 def build_package(cfg: dict[str, Any], out_dir: Path | str) -> list[Path]:
     """Проверяет инварианты и собирает договор + расписки. Возвращает пути."""
     check_invariants(cfg)
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    outputs: list[Path] = []
-
-    contract_path = out_dir / "dogovor.docx"
-    render_structure(build_contract_structure(cfg), contract_path)
-    outputs.append(contract_path)
-
-    payments = cfg["payments"]
-    for i, payment in enumerate(payments):
-        structure = build_receipt_structure(cfg, payment, is_last=(i == len(payments) - 1))
-        receipt_path = out_dir / f"raspiska-{i + 1}.docx"
-        render_structure(structure, receipt_path)
-        outputs.append(receipt_path)
-
-    return outputs
+    documents = {"dogovor.docx": build_contract_structure(cfg)}
+    for i, payment in enumerate(cfg["payments"], 1):
+        try:
+            documents[f"raspiska-{i}.docx"] = build_receipt_structure(cfg, payment)
+        except ValueError as exc:
+            raise ValueError(f"Платёж {i}. {exc}") from exc
+    return [render_structure(doc, Path(out_dir) / name) for name, doc in documents.items()]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -325,8 +365,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    outputs = build_package(cfg, args.out_dir)
-    print("Готово: собран пакет документов:")
+    try:
+        outputs = build_package(cfg, args.out_dir)
+    except ValueError as exc:
+        print(f"Комплект не собран. {exc}", file=sys.stderr)
+        return 1
+    print("Подготовлен проект для заполнения." if cfg.get("draft") is True else "Комплект собран.")
     for path in outputs:
         print(f"  - {path}")
     return 0
