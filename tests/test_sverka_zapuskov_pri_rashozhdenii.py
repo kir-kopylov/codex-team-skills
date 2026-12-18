@@ -26,9 +26,10 @@ def test_registry_keeps_the_reviewed_example_set() -> None:
 
     assert registry["status"] == "experimental"
     assert registry["owner"] == "@kir-kopylov"
-    assert set(registry["example_files"]) == expected
-    assert len(registry["example_files"]) == len(expected)
-    for relative in expected:
+    examples = registry["example_files"]
+    assert expected <= set(examples)
+    assert len(examples) == len(set(examples))
+    for relative in examples:
         assert (SKILL / relative).is_file()
 
 

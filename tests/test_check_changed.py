@@ -87,6 +87,20 @@ def test_skill_selection_keeps_common_checks_and_omits_unrelated_skill():
     assert "tests/test_dopsoglasheniya_po_oplate.py" not in selected.tests
 
 
+def test_financial_examples_are_checked_only_for_their_skill():
+    financial = "tests/test_obnovlenie_svyazannyh_otchetov.py"
+    reports = checker.SKILL_PREFIX + "obnovlenie-svyazannyh-otchetov/examples/good-01.md"
+    shifts = checker.SKILL_PREFIX + "perevod-smennyh-svodok/SKILL.md"
+
+    for path in (reports, financial):
+        selected = checker.select_tests(ROOT, {path})
+        assert not selected.full
+        assert financial in selected.tests
+        assert "tests/test_privacy.py" in selected.tests
+    unrelated = checker.select_tests(ROOT, {shifts})
+    assert not unrelated.full and financial not in unrelated.tests
+
+
 def test_cross_skill_dependencies_and_changed_test_are_included():
     selected = checker.select_tests(ROOT, {
         checker.SKILL_PREFIX + "provedenie-vetki-do-uborki/SKILL.md",
@@ -106,6 +120,7 @@ def test_catalog_and_version_keep_all_known_consumers():
 
 @pytest.mark.parametrize("path", [
     "tests/conftest.py", "scripts/new_skill.py", "pyproject.toml", ".github/workflows/tests.yml",
+    "scripts/pull-skills.sh", "tests/test_claude_sync.py", "scripts/check_changed.py",
     checker.SKILL_PREFIX + "unknown-skill/SKILL.md", "tests/test_new_dependency.py", checker.MANIFEST,
 ])
 def test_unknown_or_shared_change_falls_back_to_full(path):
@@ -151,7 +166,13 @@ def test_failure_and_no_tests_collected_are_propagated(monkeypatch, code):
     assert calls == [[sys.executable, "-m", "pytest"]]
 
 
-def test_focused_run_uses_only_selected_files_without_partial_coverage(monkeypatch):
+@pytest.mark.parametrize("ci", [False, True])
+def test_focused_run_uses_only_selected_files_without_partial_coverage(monkeypatch, ci):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    if ci:
+        monkeypatch.setenv("CI", "true")
+    else:
+        monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(checker, "changed_paths", lambda *args: ("base", {checker.SKILL_PREFIX + "primerka-predmeta-v-komnate/SKILL.md"}))
     calls = []
     def run(command, **kwargs):
@@ -160,5 +181,7 @@ def test_focused_run_uses_only_selected_files_without_partial_coverage(monkeypat
     monkeypatch.setattr(checker.subprocess, "run", run)
     assert checker.main([]) == 0
     assert calls[0][:4] == [sys.executable, "-m", "pytest", "--no-cov"]
+    assert ("--local-sync-sample" in calls[0]) == (not ci)
+    assert "tests/test_claude_sync.py" in calls[0]
     assert "tests/test_primerka_image_metadata.py" in calls[0]
     assert "tests/test_dopsoglasheniya_po_oplate.py" not in calls[0]

@@ -12,6 +12,14 @@ SKILLS_DIR = PLUGIN_DIR / "skills"
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--local-sync-sample",
+        action="store_true",
+        help="В локальном выборочном прогоне повторить синхронизацию и коллизию на двух навыках",
+    )
+
+
 def skill_dirs() -> list[Path]:
     return sorted(path for path in SKILLS_DIR.iterdir() if path.is_dir())
 

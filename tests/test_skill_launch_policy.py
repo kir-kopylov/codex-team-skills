@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from conftest import ROOT, load_frontmatter, load_registry, skill_dirs
+from scripts.new_skill import COMMON_LAUNCH_POLICY
 
 
 LAUNCH_HEADING = "## Запуск Навыка"
@@ -28,22 +29,11 @@ OLD_LAUNCH_MARKERS = (
     "решите задачу с нуля",
 )
 
-COMMON_POLICY_MARKERS = (
+NOTICE_MARKERS = (
     "ровно одну короткую контекстную строку (не более 30 слов)",
     "продолжайте работу в том же ответе, не ожидая реакции",
     "пересказ всего запроса",
-    "совместимые навыки",
-    "минимальный набор",
-    "одну общую строку",
-    "несовместимым результатам",
-    "и запрос не позволяет выбрать",
-    "желаемом результате",
-    "не о разрешении применить навык",
-    "Запуск навыка не расширяет полномочия",
-    "Выполните всю безопасную и уже разрешённую часть",
-    "только непосредственно перед ещё не разрешённым внешним или изменяющим действием",
-    "Не запрашивайте повторно уже данное разрешение",
-    "не дублируйте системное окно подтверждения",
+    "Не спрашивайте, применять ли навык.",
 )
 
 
@@ -160,12 +150,20 @@ def test_ready_and_experimental_are_immediate_but_drafts_are_explicit_only() -> 
             ) in section
 
 
-def test_launch_policy_keeps_choices_and_authority_separate() -> None:
+def test_launch_policy_matches_generator() -> None:
+    """Проверяем согласованность копий. Полномочия проверяет проба первого ответа."""
+    choices, authority = COMMON_LAUNCH_POLICY.split("\n\n")
+    assert choices.strip() and authority.strip()
     for skill_dir in skill_dirs():
         section = launch_section(skill_dir)
-        for marker in COMMON_POLICY_MARKERS:
-            assert marker in section, (
-                f"{skill_dir.name}: секция запуска не закрепляет правило {marker!r}"
+        for marker in NOTICE_MARKERS:
+            assert marker in section, f"{skill_dir.name}: потеряно правило уведомления {marker!r}"
+
+        # Цитата внутри противоположного правила не заменяет самостоятельный абзац.
+        paragraphs = section.strip().split("\n\n")
+        for rule in (choices, authority):
+            assert paragraphs.count(rule) == 1, (
+                f"{skill_dir.name}: общие правила запуска разошлись с шаблоном scripts/new_skill.py"
             )
 
 

@@ -14,6 +14,25 @@ SCRIPT = ROOT / "scripts" / "pull-skills.sh"
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="нужен bash для Claude folder-sync smoke")
 
 
+@pytest.fixture(autouse=True)
+def clear_external_source(monkeypatch):
+    # Личный путь установки не должен менять состав тестового источника.
+    monkeypatch.delenv("TEAM_SKILLS_SRC", raising=False)
+
+
+@pytest.fixture
+def repeat_skills(tmp_path, pytestconfig, monkeypatch):
+    dirs = skill_dirs()
+    if not pytestconfig.getoption("--local-sync-sample") or "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
+        return dirs
+
+    sample = tmp_path / "source skills"
+    for directory in dirs[:2]:
+        shutil.copytree(directory, sample / directory.name)
+    monkeypatch.setenv("TEAM_SKILLS_SRC", str(sample))
+    return dirs[:2]
+
+
 def run_sync(destination: Path) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["CLAUDE_SKILLS_DIR"] = str(destination)
@@ -47,14 +66,16 @@ def test_claude_sync_copies_repo_skills_and_preserves_local_only(tmp_path: Path)
     assert (local_only / "SKILL.md").read_text(encoding="utf-8").endswith("Личный скилл пользователя.\n")
     for skill_dir in skill_dirs():
         if (skill_dir / "SKILL.md").exists():
-            assert (destination / skill_dir.name / "SKILL.md").exists()
+            installed = destination / skill_dir.name
+            assert (installed / "SKILL.md").read_bytes() == (skill_dir / "SKILL.md").read_bytes()
+            assert (installed / ".team-skill").is_file()
 
 
-def test_claude_sync_is_idempotent_and_updates_repo_managed_skills(tmp_path: Path) -> None:
+def test_claude_sync_is_idempotent_and_updates_repo_managed_skills(tmp_path: Path, repeat_skills) -> None:
     destination = tmp_path / "claude skills with space"
     run_sync(destination)
 
-    managed_skill = skill_dirs()[0]
+    managed_skill = repeat_skills[0]
     installed_skill = destination / managed_skill.name
     (installed_skill / "SKILL.md").write_text("stale local copy\n", encoding="utf-8")
 
@@ -122,11 +143,11 @@ def test_claude_sync_uses_team_skills_src_in_installed_layout(tmp_path: Path) ->
     assert (destination / "demo-skill" / "SKILL.md").exists()
 
 
-def test_claude_sync_keeps_unmarked_local_folder_on_name_collision(tmp_path: Path) -> None:
+def test_claude_sync_keeps_unmarked_local_folder_on_name_collision(tmp_path: Path, repeat_skills) -> None:
     # Личная папка без маркера .team-skill носит имя командного skill:
     # sync не имеет права её перезаписать — пропускает с предупреждением.
     destination = tmp_path / "claude skills with space"
-    managed_skill = skill_dirs()[0]
+    managed_skill = repeat_skills[0]
     personal = destination / managed_skill.name
     write_skill(personal, managed_skill.name, "Личная версия с тем же именем.")
 
@@ -136,5 +157,5 @@ def test_claude_sync_keeps_unmarked_local_folder_on_name_collision(tmp_path: Pat
     assert (personal / "SKILL.md").read_text(encoding="utf-8").endswith("Личная версия с тем же именем.\n")
     assert not (personal / ".team-skill").exists()
     assert "collisions=1" in (destination / ".last-sync").read_text(encoding="utf-8")
-    others = [d for d in skill_dirs() if d.name != managed_skill.name and (d / "SKILL.md").exists()]
+    others = [d for d in repeat_skills if d.name != managed_skill.name and (d / "SKILL.md").exists()]
     assert others and all((destination / d.name / ".team-skill").exists() for d in others)
