@@ -118,8 +118,17 @@ def _pkg(**overrides):
     return cfg
 
 
+def _confirmed(**overrides):
+    cfg = _pkg(responsibility="Согласованный учебный текст об ответственности.",
+               work_terms="С 01.06.2026 по 18.06.2026.")
+    for payment in cfg["payments"]:
+        payment.update(received=True, receipt_date=payment["date"])
+    cfg.update(overrides)
+    return cfg
+
+
 def test_invariants_pass_on_consistent_config() -> None:
-    PKG.check_invariants(_pkg())  # не должно бросать
+    PKG.check_invariants(_confirmed())
 
 
 def test_invariants_reject_sum_mismatch() -> None:
@@ -137,7 +146,7 @@ def test_invariants_reject_chronology_violation() -> None:
 
 
 def test_contract_structure_holds_single_address_and_parties() -> None:
-    text = " ".join(b.get("text", "") for b in PKG.build_contract_structure(_pkg())["blocks"]
+    text = " ".join(b.get("text", "") for b in PKG.build_contract_structure(_confirmed())["blocks"]
                      if b.get("type") in {"title", "heading", "para"})
     assert "г. Алматы, ул. Примерная, д. 1, кв. 20" in text
     assert "Заказчик Синтетический" in text and "Исполнитель Синтетический" in text
@@ -168,26 +177,110 @@ def test_raspiska_cli_roundtrip_and_format_guard(tmp_path) -> None:
 def test_package_builds_contract_plus_receipts(tmp_path) -> None:
     from docx import Document
 
-    outputs = PKG.build_package(_pkg(), tmp_path)
+    cfg = _confirmed()
+    outputs = PKG.build_package(cfg, tmp_path)
     assert len(outputs) == 3  # договор + 2 расписки
     assert all(p.exists() and p.stat().st_size > 0 for p in outputs)
 
     contract_text = "\n".join(p.text for p in Document(str(outputs[0])).paragraphs)
     assert "ДОГОВОР ОКАЗАНИЯ УСЛУГ ПО РЕМОНТУ № 1" in contract_text
+    assert cfg["responsibility"] in contract_text.splitlines()
+    assert cfg["work_terms"] in contract_text
+    assert "20.06.2026" not in contract_text
+    assert "в срок до" not in contract_text and "оформляется актом" not in contract_text
 
     # единый адрес во всех документах пакета
     for path in outputs:
         text = "\n".join(p.text for p in Document(str(path)).paragraphs)
         assert "ул. Примерная, д. 1, кв. 20" in text
+        assert text.count("перечень работ") == 1
+        assert cfg["work_list_ref"] in text
 
-    # последняя расписка — окончательный расчёт, формула полного получения
-    last = "\n".join(p.text for p in Document(str(outputs[-1])).paragraphs)
-    assert "получены полностью, претензий не имею" in last
+    for path, payment in zip(outputs[1:], cfg["payments"], strict=True):
+        text = "\n".join(p.text for p in Document(str(path)).paragraphs)
+        assert payment["label"] in text and payment["amount_words"] in text
+        assert "от 01.06.2026 № 1" in text
+        assert "претенз" not in text.lower() and "полностью" not in text.lower()
+
+
+def test_receipts_keep_exact_statement_and_distinct_dates(tmp_path) -> None:
+    from docx import Document
+
+    cfg = _confirmed(work_list_ref="приложение № 7")
+    statement = "По сумме аванса претензий нет."
+    cfg["payments"][0]["payee_statement"] = statement
+    cfg["payments"][1].update(due_date="19.06.2026", receipt_date="21.06.2026")
+    paths = PKG.build_package(cfg, tmp_path)
+    contract, first, last = [
+        "\n".join(p.text for p in Document(str(path)).paragraphs) for path in paths
+    ]
+    for text in (contract, first, last):
+        assert text.count("перечень работ (приложение № 7)") == 1
+    assert "19.06.2026" in contract and "20.06.2026" not in contract and "21.06.2026" not in contract
+    assert "20.06.2026" in last and "Алматы\t21.06.2026" in last and "19.06.2026" not in last
+    assert [p for p in first.splitlines() if "претенз" in p] == [statement]
+    assert "претенз" not in last and "полностью" not in last
+
+
+@pytest.mark.parametrize("field", ["work_list_ref", "responsibility", "work_terms"])
+@pytest.mark.parametrize("value", [None, " ", "____"])
+def test_missing_terms_stop_before_writing(tmp_path, field, value) -> None:
+    with pytest.raises(ValueError, match=field):
+        PKG.build_package(_confirmed(**{field: value}), tmp_path)
+    assert not list(tmp_path.glob("*.docx"))
+
+
+def test_legacy_dates_do_not_confirm_payments_or_terms(tmp_path) -> None:
+    with pytest.raises(ValueError, match="responsibility"):
+        PKG.build_package(_pkg(), tmp_path)
+    with pytest.raises(ValueError, match="received"):
+        PKG.build_package(_pkg(responsibility="Учебный текст.", work_terms="Июнь 2026 г."), tmp_path)
+    assert not list(tmp_path.glob("*.docx"))
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ({"received": False}, "received"),
+    ({"received": "false"}, "received"),
+    ({"received": 1}, "received"),
+    ({"receipt_date": ""}, "receipt_date"),
+    ({"receipt_date": "____"}, "receipt_date"),
+    ({"receipt_date": "19.06.2026"}, "Хронология"),
+    ({"due_date": "31.06.2026"}, "due_date"),
+    ({"date": "01.01.2999", "receipt_date": "01.01.2999"}, "будущ"),
+    ({"payee_statement": True}, "payee_statement"),
+])
+def test_late_payment_error_leaves_no_partial_files(tmp_path, change, reason) -> None:
+    cfg = _confirmed()
+    cfg["payments"][-1].update(change)
+    with pytest.raises(ValueError, match=reason):
+        PKG.build_package(cfg, tmp_path)
+    assert not list(tmp_path.glob("*.docx"))
+
+
+def test_explicit_draft_with_planned_balance_is_not_a_receipt(tmp_path) -> None:
+    from docx import Document
+
+    cfg = _confirmed(draft=True, responsibility=None)
+    cfg["payments"][1] = dict(label="остаток", amount_digits="800 000",
+                              amount_words="восемьсот тысяч", due_date="01.01.2999", received=False)
+    paths = PKG.build_package(cfg, tmp_path)
+    contract, first, blank = [
+        "\n".join(p.text for p in Document(str(path)).paragraphs) for path in paths
+    ]
+    assert "ПРОЕКТ" in contract and "Ответственность" in contract and "01.01.2999" in contract
+    assert "400 000" in first and "ПРОЕКТ" in first
+    assert "БЛАНК" in blank and "800 000" in blank and "приложение № 1" in blank
+    assert "01.01.2999" not in blank and "претенз" not in blank
+    assert "получил" not in blank.lower() and "подтверждаю" not in blank.lower()
+    cfg["payments"][1]["payee_statement"] = "Деньги получены."
+    with pytest.raises(ValueError, match="payee_statement"):
+        PKG.build_package(cfg, tmp_path / "bad")
+    assert not list((tmp_path / "bad").glob("*.docx"))
 
 
 def test_package_does_not_write_files_when_invariant_fails(tmp_path) -> None:
     bad = _pkg()
     bad["payments"][1]["amount_digits"] = "700 000"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="не сходятся"):
         PKG.build_package(bad, tmp_path)
     assert not list(tmp_path.glob("*.docx"))  # инвариант проверяется до записи
