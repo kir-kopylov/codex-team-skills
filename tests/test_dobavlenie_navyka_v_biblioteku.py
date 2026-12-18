@@ -350,32 +350,24 @@ def test_add_team_skill_batches_changed_first_response_probes_privately():
     assert "в том же ходе вычислите охват и запустите его строки" in text
     assert "не завершайте ход строкой запуска" in text
 
+    assert "](references/behavior-probe-batch.md)" in batch_section
     for required in (
-        "все новые или существенно изменённые skills",
-        "полную библиотеку",
-        "Каждый skill запускайте в отдельном свежем контексте",
-        "После `FAIL` или `BLOCKED` продолжайте остальные строки",
-        "пока каждая строка охвата не получила",
-        "`required_source`",
-        "фактически вошёл в `loaded_source`",
-        "fail-closed объединения committed, staged и unstaged tracked-файлов с untracked-файлами",
-        "полный exact commit OID",
-        "`batch_excluded_source`",
-        "`batch_scope_fingerprint`",
-        "`index_tree_oid = tested_tree`",
-        "заранее выбранным `CREATE`/`AMEND`",
-        "фактические parents равны заранее сохранённым",
-        "entries `HEAD`/index/worktree каждого пути",
-        "commit tree равен `tested_tree`",
-        "`source_scope_fingerprint`",
-        "Изменение index bytes, executable mode, excluded-файла или основания его исключения после пробы",
-        "Symlink нельзя загружать или передавать target-агенту",
-        "Сырые фразы, критерии и ответы храните только приватно",
-        "одноразовой изолированной копии",
-        "двухуровневом fixture",
-        "references/behavior-probe-batch.md",
+        "все новые или существенно изменённые навыки",
+        "всю библиотеку только при смене общего поведения или по прямой просьбе",
+        "в отдельном свежем контексте",
+        "После сбоя продолжайте остальные пробы",
+        "одноразовая изолированная копия",
+        "два уровня из справочника",
+        "Commit, push и PR запрещены, если хотя бы у одного навыка нет",
+        "актуального `BEHAVIOR_PROBE_PASS` для точной версии",
+        "`BEHAVIOR_PROBE_BLOCKED`",
+        "храните приватно",
     ):
         assert required in normalized_batch
+
+    # Механика привязки версии принадлежит справочнику, публичный вход ведёт к нему.
+    for field in ("`batch_scope_fingerprint`", "`source_scope_fingerprint`", "`index_tree_oid`"):
+        assert field not in batch_section
 
     for failure_class in (
         "NOTICE_ONLY",
@@ -389,6 +381,12 @@ def test_add_team_skill_batches_changed_first_response_probes_privately():
         assert f"`{failure_class}`" in reference
 
     for freshness_fragment in (
+        "полный exact commit OID",
+        "заранее выбранный `commit_transition` (`CREATE` или `AMEND`)",
+        "точно совпасть с заранее сохранённым `expected_parent_oids`",
+        "нельзя передавать target-агенту",
+        "После отдельного `FAIL` или `BLOCKED` продолжайте пакет",
+        "пока каждая строка охвата не получила актуальный `BEHAVIOR_PROBE_PASS`",
         "`checked_base`",
         "`batch_changed_source`",
         "`batch_attribution`",
@@ -551,7 +549,7 @@ def test_known_exceptions_change_is_in_behavior_probe_batch_scope():
     normalized_reference = " ".join(reference.split())
     normalized_example = " ".join(example.split())
 
-    assert "Изменение `known-exceptions.yaml` считается поведенческим" in text
+    assert "Изменение `known-exceptions.yaml` считается поведенческим" in " ".join(text.split())
     assert (
         "Изменение только `known-exceptions.yaml` тоже включает skill"
         in normalized_reference
