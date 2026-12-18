@@ -27,7 +27,6 @@ KNOWN_OVERSIZED = frozenset(
         "narabotki-sessii-v-vetku",
         "navyk-iz-chastogo-zaprosa",
         "obnovlenie-biblioteki-navykov",
-        "otsev-replik-do-vstrechi",
         "peredelka-dogovorov-arendy",
         "peresmotr-predposylok-posle-povtora",
         "podsadka-nezvanyh-v-snimok",
