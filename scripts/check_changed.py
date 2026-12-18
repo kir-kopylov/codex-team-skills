@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -190,7 +191,11 @@ def main(argv: list[str] | None = None) -> int:
         print("Полный прогон всех тестов.", flush=True)
     else:
         print(f"Выбрано файлов тестов: {len(selection.tests)}", flush=True)
-        command.extend(["--no-cov", *selection.tests])
+        command.append("--no-cov")
+        if "CI" not in os.environ and "GITHUB_ACTIONS" not in os.environ:
+            print("Claude Code — полное копирование, повтор и коллизия на двух навыках.", flush=True)
+            command.append("--local-sync-sample")
+        command.extend(selection.tests)
         for test in selection.tests:
             print(f"  {test}", flush=True)
     if args.explain:

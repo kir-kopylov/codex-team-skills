@@ -419,7 +419,11 @@ changes here must keep the tests and the Russian user-facing messages intact.
 
   Pytest configuration and coverage options live in `pyproject.toml`;
   selected runs disable partial coverage with `--no-cov`, while full runs
-  retain the repository defaults. Shared helpers (`skill_dirs`,
+  retain the repository defaults. For local focused runs only, the selector
+  passes `--local-sync-sample` to pytest. Initial Claude sync still copies all
+  skills. Only repeat/update and name collision use two real skill folders.
+  Delivery changes, full runs and CI exercise the entire library in all three
+  scenarios. Shared helpers (`skill_dirs`,
   `load_frontmatter`, `load_registry`, `ROOT`, …) are in `tests/conftest.py`.
 
 - The suite is organized by concern:
