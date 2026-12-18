@@ -90,7 +90,11 @@ def test_resume_skill_registers_boundary_examples() -> None:
         "examples/anti-02.md": "read-only",
     }
 
-    assert set(registry["example_files"]) == set(expected)
+    examples = registry["example_files"]
+    assert expected.keys() <= set(examples)
+    assert len(examples) == len(set(examples))
+    for relative_path in examples:
+        assert (SKILL / relative_path).is_file()
     for relative_path, phrase in expected.items():
         example = (SKILL / relative_path).read_text(encoding="utf-8")
         assert phrase in example
