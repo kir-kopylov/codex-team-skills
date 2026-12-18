@@ -50,7 +50,8 @@ def test_explicit_format_limit_overrides_the_full_template() -> None:
         assert phrase in response_contract
     assert "repo-опрос" in response_contract
     assert "отдельным стандартным блоком" in response_contract
-    assert "Ограничение относится к forensic-результату, а не ко всему сообщению" in response_contract
+    assert "При «и всё» не добавляй опрос" in response_contract
+    assert "Только по явной просьбе пользователя" in response_contract
 
 
 def test_full_template_carries_scope_category_into_the_final_rebuild() -> None:
@@ -116,7 +117,7 @@ def test_managed_fleet_case_preserves_its_explicit_operational_requirements() ->
         assert safeguard in expected
 
 
-def test_one_sentence_case_forbids_the_full_template_but_keeps_the_survey() -> None:
+def test_one_sentence_case_only_adds_a_separately_requested_survey() -> None:
     content = read_example("anti-03-full-template-after-format-limit.md")
     input_section = section(content, "## Вход")
     expected = section(content, "## Ожидаемое Поведение")
@@ -126,6 +127,7 @@ def test_one_sentence_case_forbids_the_full_template_but_keeps_the_survey() -> N
     assert "repo-опрос вынеси отдельно" in input_section
     assert "ровно одним предложением" in expected
     assert "к forensic-результату, а не ко всему сообщению" in expected
+    assert "Без отдельной просьбы об опросе" in forbidden
     assert "отдельным стандартным блоком" in expected
     assert "полный forensic-шаблон" in forbidden
     assert "поля для каждого тезиса" in forbidden

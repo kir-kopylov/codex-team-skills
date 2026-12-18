@@ -218,9 +218,10 @@ survey (`usage-feedback.jsonl`).
   `Raw logs не коммитить`. The generator emits this; do not delete it.
 - **Every `SKILL.md` must carry a `## Опрос После Использования` section
   BEFORE `## Логирование Сбоев`** (enforced by `tests/test_usage_feedback.py`).
-  It asks the user, once per run after the final deliverable or an explicit
-  stop, what was useful and what to improve (with a "пропустить" opt-out), and
-  saves the sanitized answer to
+  Offering the survey is optional, at most once per session after the final
+  task result. Never ask on a stop, opt-out, no-questions request or restricted
+  format that excludes additions. Ask what was useful and what to improve
+  (with a "пропустить" opt-out). Save only sanitized feedback, never refusals, to
   `~/.codex/skill-runs/<skill-name>/usage-feedback.jsonl` via the bundled
   `scripts/log_usage_feedback.py`. The honesty phrase
   «не делайте вид, что лог сохранён» and a "не коммитить" privacy clause are
@@ -288,8 +289,7 @@ not choose one, ask about the desired result rather than about skill use.
 Skill launch does not expand authority. Complete the authorized safe work,
 then ask only immediately before an external or state-changing action that has
 not already been authorized. Do not repeat an authorization already granted or
-duplicate a system approval prompt. The mandatory post-use survey remains a
-separate non-blocking exception after the result or explicit stop.
+duplicate a system approval prompt. The optional survey never blocks progress.
 
 `goal-contract-shaper-v3` is explicit-only even though its registry status is
 experimental; semantic matches route to `kontrakt-tseli-do-starta`. Do not add a
@@ -319,7 +319,7 @@ decision map to the user.
 
 After every answer, recompute whether another question still changes the work.
 This rule does not replace the launch notice, authority confirmation, or the
-mandatory post-use survey. `tests/test_question_gate.py` keeps the canonical
+optional post-use survey. `tests/test_question_gate.py` keeps the canonical
 text synchronized in the explicit set of question-driven skills.
 
 - **`SKILL.md` frontmatter** may only contain these keys: `name`,

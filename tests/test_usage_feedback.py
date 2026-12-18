@@ -26,6 +26,12 @@ def test_all_skills_have_usage_feedback_survey() -> None:
     for skill_dir in skill_dirs():
         section = survey_section(skill_dir)
         name = skill_dir.name
+        timing = section.split("Опрос по", 1)[0]
+        assert "Опрос необязателен" in timing and "раз за сессию" in timing, name
+        assert "в конце задачи" in timing, name
+        for stop in ("«стоп»", "«хватит»", "«пропустить»", "запрете вопросов", "дополнений"):
+            assert stop in timing, name
+        assert "не спрашивайте" in timing and "Отказ не записывайте" in timing, name
         required = [
             '"пропустить"',
             f"~/.codex/skill-runs/{name}/usage-feedback.jsonl",

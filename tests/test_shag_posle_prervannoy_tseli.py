@@ -99,13 +99,14 @@ def test_resume_skill_registers_boundary_examples() -> None:
         assert "## Нельзя" in example
 
 
-def test_resume_skill_keeps_mandatory_automatic_survey() -> None:
+def test_resume_skill_allows_feedback_only_after_verdict() -> None:
     content = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     registry = load_registry(SKILL)
 
-    assert "После каждого использования skill нужно запустить короткий опрос" in content
+    survey = content.split("## Опрос После Использования", 1)[1].split("\n## ", 1)[0]
+    assert "после выдачи итогового вердикта и следующего шага" in survey
     assert "Что стоит доработать в skill или его формате?" in content
-    assert "обязательный post-use блок" in content
+    assert "обязательный post-use блок" not in content
     assert 'написать "пропустить"' in content
     assert "feedback_mode" not in content
     assert "feedback_mode" not in registry

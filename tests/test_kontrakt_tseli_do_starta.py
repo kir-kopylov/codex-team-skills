@@ -71,13 +71,15 @@ def test_goal_contract_shaper_registers_runtime_boundary_examples() -> None:
     assert expected <= set(registry["example_files"])
 
 
-def test_goal_contract_shaper_preserves_full_contract_and_automatic_survey() -> None:
+def test_goal_contract_shaper_preserves_full_contract_and_waits_for_confirmation_before_feedback() -> None:
     content = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     registry = load_registry(SKILL_DIR)
 
     assert "После каждого ответа пользователя показывайте полный блок `Текущий контракт`" in content
     assert "не заменяйте его списком изменений, дельтой или краткой сводкой" in content
-    assert "После каждого использования skill нужно запустить короткий опрос" in content
+    survey = content.split("## Опрос После Использования", 1)[1].split("\n## ", 1)[0]
+    assert "после явного подтверждения контракта" in survey
+    assert "завершите интервью без опроса" in content
     assert "Что стоит доработать в skill или его формате?" in content
     assert "feedback_mode" not in content
     assert "feedback_mode" not in registry
