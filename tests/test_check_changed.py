@@ -87,6 +87,20 @@ def test_skill_selection_keeps_common_checks_and_omits_unrelated_skill():
     assert "tests/test_dopsoglasheniya_po_oplate.py" not in selected.tests
 
 
+def test_financial_examples_are_checked_only_for_their_skill():
+    financial = "tests/test_obnovlenie_svyazannyh_otchetov.py"
+    reports = checker.SKILL_PREFIX + "obnovlenie-svyazannyh-otchetov/examples/good-01.md"
+    shifts = checker.SKILL_PREFIX + "perevod-smennyh-svodok/SKILL.md"
+
+    for path in (reports, financial):
+        selected = checker.select_tests(ROOT, {path})
+        assert not selected.full
+        assert financial in selected.tests
+        assert "tests/test_privacy.py" in selected.tests
+    unrelated = checker.select_tests(ROOT, {shifts})
+    assert not unrelated.full and financial not in unrelated.tests
+
+
 def test_cross_skill_dependencies_and_changed_test_are_included():
     selected = checker.select_tests(ROOT, {
         checker.SKILL_PREFIX + "provedenie-vetki-do-uborki/SKILL.md",

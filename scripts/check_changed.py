@@ -36,6 +36,7 @@ TEST_OWNERS = {
     "test_narabotki_sessii_v_vetku.py": {"narabotki-sessii-v-vetku", "provedenie-vetki-do-uborki", "sverka-git-pered-deystviem"},
     "test_navyk_iz_chastogo_zaprosa.py": {"navyk-iz-chastogo-zaprosa"},
     "test_obnovlenie_biblioteki_navykov.py": {"obnovlenie-biblioteki-navykov", "sverka-aktivnoy-versii-navykov", "razgrom-plana-na-naivnost"},
+    "test_obnovlenie_svyazannyh_otchetov.py": {"obnovlenie-svyazannyh-otchetov"},
     "test_obuchenie_po_videoproverke.py": {"obuchenie-po-videoproverke"},
     "test_otbor_navykov_iz_chata.py": {"otbor-navykov-iz-chata", "razbor-chata-na-artefakty", "kontrakt-navyka-do-sborki"},
     "test_peredelka_dogovorov_arendy.py": {"peredelka-dogovorov-arendy"},
