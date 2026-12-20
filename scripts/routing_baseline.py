@@ -46,7 +46,6 @@ SKILLS = ROOT / "plugins" / "team-skills" / "skills"
 DEFAULT_OUT = pathlib.Path.home() / ".codex" / "goal-runs" / "routing-baseline"
 
 EVAL_STATUSES = {"team-ready", "experimental"}
-EXPLICIT_ONLY = {"goal-contract-shaper-v3"}
 
 SYSTEM_PROMPT = (
     "Ты маршрутизатор запросов. Тебе дан список процедур с кодами и один запрос "
@@ -95,7 +94,7 @@ def build(
         raise SystemExit("укажите --skill либо явно запросите --full")
     eligible = {
         name for name, item in catalog.items()
-        if item["status"] in EVAL_STATUSES and name not in EXPLICIT_ONLY
+        if item["status"] in EVAL_STATUSES
     }
     selected = eligible if full else set(targets + neighbors)
     unknown = selected - set(catalog)

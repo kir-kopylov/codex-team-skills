@@ -117,7 +117,7 @@
 
 ## Telemetry Boundary
 
-Runtime должен вести `krupnee_buffer` для текущего эпизода, но не должен делать вид, что существует автоматическая командная telemetry. Если в конкретной реализации нет sink для записи, telemetry остаётся форматом минимального self-report или feedback packet, который пользователь/maintainer может явно передать в `otsenka-podskazki-krupnee`.
+Runtime должен вести `krupnee_buffer` для текущего эпизода, но не должен делать вид, что существует автоматическая командная telemetry. Если в конкретной реализации нет sink для записи, telemetry остаётся форматом минимального self-report или feedback packet, который пользователь может явно передать владельцу для разбора.
 
 Не записывай raw-приватный текст в repo. Для review достаточно labels, mode, microstep count, trigger reason и короткого обезличенного source summary.
 

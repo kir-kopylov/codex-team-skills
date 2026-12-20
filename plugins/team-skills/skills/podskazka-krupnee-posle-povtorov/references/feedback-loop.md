@@ -61,7 +61,7 @@ minimal_dialogue_excerpt: []
 privacy_level: sanitized
 owner: "@kir-kopylov"
 status: new
-next_action: review_with_krupnee-review
+next_action: manual_review
 review_packet: {}
 author_notified: false
 ```

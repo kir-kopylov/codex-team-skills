@@ -21,7 +21,6 @@ KNOWN_OVERSIZED = frozenset(
     {
         "dobavlenie-navyka-v-biblioteku",
         "dopusk-saytov-do-tsikla",
-        "goal-contract-shaper-v3",
         "kontrakt-tseli-do-starta",
         "lechenie-terminala-pri-vpn",
         "narabotki-sessii-v-vetku",
@@ -29,7 +28,6 @@ KNOWN_OVERSIZED = frozenset(
         "obnovlenie-biblioteki-navykov",
         "peredelka-dogovorov-arendy",
         "peresmotr-predposylok-posle-povtora",
-        "podsadka-nezvanyh-v-snimok",
         "poisk-sekretov-bez-raskrytiya",
         "prosto-na-paltsah",
         "provedenie-vetki-do-uborki",
