@@ -2,7 +2,7 @@
 
 Это главный вход для людей. Ищите задачу, копируйте первую фразу в Codex и используйте skill без запоминания его внутреннего имени.
 
-Это каталог всех командных скиллов. Среди них есть seed-skill: `podsadka-nezvanyh-v-snimok`, то есть первый пример, на котором показан стандарт качества и структура repo.
+В каталоге перечислены все готовые (`team-ready`) и экспериментальные (`experimental`) навыки. Для черновиков (`draft`) запись в каталоге необязательна. Здесь есть seed-skill: `podsadka-nezvanyh-v-snimok`, то есть первый пример, на котором показан стандарт качества и структура repo.
 
 Эти скиллы работают и в `Codex`, и в `Claude Code`. В `Codex` они подключаются штатными командами `codex plugin` из Git marketplace — инструкция в [START_HERE_CONNECT_CODEX_SKILLS.md](START_HERE_CONNECT_CODEX_SKILLS.md). В `Claude Code` действует отдельный нативный marketplace: команды `/plugin marketplace add kir-kopylov/codex-team-skills` и `/plugin install team-skills@codex-team-skills`, подробности в [docs/claude-code-marketplace.md](docs/claude-code-marketplace.md). Синхронизация папки `~/.claude/skills/` через `pull-skills.sh` сохраняется только как отдельный устаревший путь Claude Code.
 
