@@ -308,3 +308,37 @@ def test_personal_choice_uses_native_name_and_rechecks_a_fresh_session(monkeypat
     persist = False
     with pytest.raises(RuntimeError, match="не подтвердил"):
         client.run("codex", "off", target)
+
+
+def test_personal_skill_requires_absolute_cli_before_start(monkeypatch, tmp_path) -> None:
+    import runpy
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    script = SKILL_DIR / "scripts/personal_skill.py"
+    monkeypatch.chdir(tmp_path)
+    local = tmp_path / "codex.exe"
+    local.touch(mode=0o700)
+    started = []
+
+    def record_only(cmd, **kwargs):
+        started.append(cmd)
+        raise OSError("Остановка до запуска процесса")
+
+    monkeypatch.setattr(subprocess, "Popen", record_only)
+    for option in ([], ["--codex", "codex"], ["--codex", "./codex.exe"],
+                   ["--codex", str(local)], ["--codex", str(tmp_path)]):
+        monkeypatch.setattr(sys, "argv", [str(script), "list", *option])
+        with pytest.raises(SystemExit) as error:
+            runpy.run_path(str(script), run_name="__main__")
+        assert error.value.code and not started
+
+    # Положительная проверка аргумента запуска без обращения к настоящему Codex.
+    absolute = str(Path(sys.executable).resolve(strict=True))
+    monkeypatch.setattr(sys, "argv", [str(script), "list", "--codex", absolute])
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(script), run_name="__main__")
+    assert started == [[absolute, "app-server", "--stdio"]]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,8 +19,16 @@ NAME = re.compile(r"team-skills:[a-z0-9]+(?:-[a-z0-9]+)*")
 @contextmanager
 def codex_session(executable):
     """Короткая локальная сессия. Диалоги и обращения к модели не создаются."""
+    # Проверяем до resolve, иначе относительное имя станет путём внутри проекта.
+    path = Path(executable)
+    if not path.is_absolute():
+        raise RuntimeError("Укажите проверенный абсолютный путь к Codex через --codex.")
+    path = path.resolve(strict=True)
+    if (path.parent == Path.cwd().resolve() or not path.is_file()
+            or not os.access(path, os.X_OK) or (os.name == "nt" and path.suffix.lower() != ".exe")):
+        raise RuntimeError("Нужна исполняемая штатная CLI вне рабочей папки.")
     with subprocess.Popen(
-        [executable, "app-server", "--stdio"], stdin=subprocess.PIPE,
+        [str(path), "app-server", "--stdio"], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
     ) as proc:
         timer = Timer(30, proc.kill)
@@ -104,7 +113,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["list", "off", "on"])
     parser.add_argument("name", nargs="?")
-    parser.add_argument("--codex", default="codex", help="Путь к проверенной штатной CLI")
+    parser.add_argument("--codex", required=True, help="Проверенный абсолютный путь к штатной CLI")
     args = parser.parse_args()
     if (args.action == "list") != (args.name is None):
         parser.error("list не требует имени. Для off и on укажите полное имя.")

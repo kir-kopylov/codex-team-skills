@@ -42,26 +42,27 @@ codex plugin add team-skills@codex-team-skills --json
 
 Если нужен точный вызов или вы отключили сам навык обслуживания, попросите
 Codex выполнить одну из команд из [папки навыка](plugins/team-skills/skills/obnovlenie-biblioteki-navykov).
-Из корня репозитория выберите одну команду. Требуются Python 3 и штатный
-Codex. Если рабочая CLI доступна только по полному пути, добавьте к выбранной
-команде `--codex "путь к штатной CLI"`.
+В проверенной копии библиотеки выберите одну команду. Нужен установленный
+Python 3. До запуска [проверьте происхождение Codex](plugins/team-skills/skills/obnovlenie-biblioteki-navykov/references/codex-cli-preflight.md).
+Замените `<полный путь к Codex>` абсолютным путём к штатной программе вне проекта.
+В Windows укажите файл `.exe`. Параметр `--codex` обязателен для всех трёх действий.
 
 Показать установленные навыки, включая отключённые
 
 ```bash
-python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py list
+python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py list --codex "<полный путь к Codex>"
 ```
 
 Отключить проверку брони
 
 ```bash
-python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py off team-skills:proverka-broney-i-izmeneniy
+python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py off team-skills:proverka-broney-i-izmeneniy --codex "<полный путь к Codex>"
 ```
 
 Вернуть её
 
 ```bash
-python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py on team-skills:proverka-broney-i-izmeneniy
+python3 plugins/team-skills/skills/obnovlenie-biblioteki-navykov/scripts/personal_skill.py on team-skills:proverka-broney-i-izmeneniy --codex "<полный путь к Codex>"
 ```
 
 Для самого обслуживания полное имя — `team-skills:obnovlenie-biblioteki-navykov`.
