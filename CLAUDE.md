@@ -389,6 +389,16 @@ changes here must keep the tests and the Russian user-facing messages intact.
 
 ## Testing & CI
 
+- For a bug fix, reproduce the failure on the original version when possible
+  and repeat the same scenario after the fix. Verify that the check catches
+  the reported failure before the fix and accepts the correct outcome after it.
+  When relevant, try another affected example and a previously working case.
+  If you cannot reproduce the failure, state what you verified and what
+  remains unproven.
+- Once the cause is known, check for similar failures only in directly related
+  paths exposed to the same mechanism. Report findings outside the requested
+  scope separately without fixing them.
+
 - Run the affected checks locally before finishing a change:
 
   ```bash
@@ -454,6 +464,9 @@ changes here must keep the tests and the Russian user-facing messages intact.
 ## Git & PR Etiquette
 
 - Develop on a feature branch; do not commit directly to `main`.
+- Prefer separate PRs for changes that can be verified, accepted and reverted
+  independently. Keep related parts of one fix together, including its tests
+  and documentation.
 - Commit only when asked; write clear, descriptive commit messages.
 - Push with `git push -u origin <branch-name>`; retry transient network
   failures with exponential backoff.
@@ -471,6 +484,13 @@ changes here must keep the tests and the Russian user-facing messages intact.
   Russian-language PR-comment gate (`pr-language.yml`, sender-type check), but
   your replies are not: write them in Russian like any other human-facing PR
   comment, per `language-policy.md`.
+- Before merging or recommending a merge, confirm that all started Codex
+  reviews have finished and all material findings have been addressed.
+  For each review type that ran (e.g. code or security), compare its latest
+  reviewed revision with the current PR head if the SHAs differ. Get an
+  updated review for any substantive changes it missed. An empty commit
+  alone needs no new review. If you cannot verify a result or its coverage,
+  state what remains unknown and leave merge readiness unconfirmed.
 
 ### PR description format
 
