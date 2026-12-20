@@ -85,11 +85,11 @@ tests/                             # pytest suite (see Testing & CI)
 pyproject.toml                     # Python project (requires-python >=3.11)
 ```
 
-The authoritative list of skills and their statuses lives in `catalog.md`
-(team-ready skills) and in each skill's `skill.yaml` (`status` field) — treat
-those as the single source of truth rather than hardcoding a list here. The
-`podsadka-nezvanyh-v-snimok` skill is the seed/example that demonstrates the
-quality bar; `docs/seed-skill-example.md` walks through it.
+Use each skill's `skill.yaml` as the source of truth for its `status`.
+The shared `catalog.md` lists all `team-ready` and `experimental` skills.
+Entries for `draft` skills are optional. Avoid hardcoding the list here.
+See `docs/seed-skill-example.md` for a walkthrough of the quality standard
+using `razgrom-plana-na-naivnost`.
 
 ## Development Workflow
 
@@ -291,10 +291,8 @@ then ask only immediately before an external or state-changing action that has
 not already been authorized. Do not repeat an authorization already granted or
 duplicate a system approval prompt. The optional survey never blocks progress.
 
-`goal-contract-shaper-v3` is explicit-only even though its registry status is
-experimental; semantic matches route to `kontrakt-tseli-do-starta`. Do not add a
-generic `risk` field to `skill.yaml`: risk belongs to the concrete action, not
-the skill name.
+Do not add a generic `risk` field to `skill.yaml`: risk belongs to the concrete
+action, not the skill name.
 
 Do not reconstruct the wording from memory. The canonical templates and full
 rules live in «Запуск Навыка» in `CONTRIBUTING.md` and

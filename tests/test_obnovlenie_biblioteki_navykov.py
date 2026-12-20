@@ -223,3 +223,88 @@ def test_missing_installed_path_has_a_read_only_preservation_route() -> None:
     guide = (SKILL_DIR / "references/reconnect.md").read_text(encoding="utf-8")
     assert "полный проверенный `preservation_set`" in guide
     assert "неизвестный путь установленного пакета дают" not in guide
+
+
+def test_personal_choice_stops_before_package_maintenance() -> None:
+    content = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    personal = content.split("## Личное исключение\n", 1)[1].split("## Обзор", 1)[0]
+    assert "Он не разрешает обновлять библиотеку" in content
+    for key in ("personal_skill.py", "list", "off team-skills:", "on team-skills:",
+                "На этом остановитесь", "без записи", "в новом процессе"):
+        assert key in personal
+    assert "Если одна отключена намеренно, оставьте обе на месте" in content
+    assert "Не включайте контрольный навык ради проверки" in content
+    assert "plugin add" not in personal and "plugin remove" not in personal
+
+
+def test_personal_choice_uses_native_name_and_rechecks_a_fresh_session(monkeypatch, tmp_path) -> None:
+    from contextlib import contextmanager
+    import importlib.util
+
+    import pytest
+
+    script = SKILL_DIR / "scripts/personal_skill.py"
+    spec = importlib.util.spec_from_file_location("personal_skill", script)
+    client = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(client)
+
+    target = "team-skills:proverka-broney-i-izmeneniy"
+    root = tmp_path / "plugins/cache/codex-team-skills/team-skills"
+    version = "1.0.0"
+
+    def source():
+        return str(root / version / "skills" / target.split(":")[1] / "SKILL.md")
+
+    other = {"name": "unrelated", "enabled": False}
+    rules = [other]
+    writes = []
+    sessions = []
+    persist = True
+
+    @contextmanager
+    def native(executable):
+        sessions.append(executable)
+
+        def call(method, **params):
+            if method == "config/read":
+                return {"config": {"skills": {"config": rules}}}
+            if method == "skills/list":
+                assert params["forceReload"] is True
+                enabled = not any(r.get("name") == target for r in rules)
+                row = {"name": target, "path": source(), "enabled": enabled}
+                return {"data": [{"skills": [row], "errors": []}]}
+            assert method == "skills/config/write" and set(params) == {"name", "enabled"}
+            assert params["name"] == target
+            writes.append(params)
+            if persist:
+                rules[:] = [r for r in rules if r.get("name") != target]
+                if not params["enabled"]:
+                    rules.append(params)
+            return {"effectiveEnabled": params["enabled"]}
+
+        yield call
+
+    monkeypatch.setattr(client, "codex_session", native)
+    assert "выключен" in client.run("codex", "off", target)
+    assert len(sessions) == 2
+    assert rules == [other, {"name": target, "enabled": False}]
+    version = "2.0.0"
+    assert f"{target} — выключен" in client.run("codex", "list", None)
+    client.run("codex", "off", target)
+    assert len(writes) == 1
+    assert "включён" in client.run("codex", "on", target)
+    assert rules == [other] and len(writes) == 2
+
+    for invalid in (target.split(":")[1], "personal", "team-skills:*", "other:example"):
+        with pytest.raises(ValueError):
+            client.run("codex", "off", invalid)
+    with pytest.raises(RuntimeError, match="одна установленная"):
+        client.run("codex", "off", "team-skills:unknown")
+    rules.append({"path": source(), "enabled": False})
+    with pytest.raises(RuntimeError, match="по пути"):
+        client.run("codex", "on", target)
+    rules.pop()
+    assert rules == [other] and len(writes) == 2
+    persist = False
+    with pytest.raises(RuntimeError, match="не подтвердил"):
+        client.run("codex", "off", target)

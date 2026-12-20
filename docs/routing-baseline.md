@@ -1,5 +1,7 @@
 # Базовая Линия Маршрутизации
 
+> Исторический замер на `56fa005`. Состав и имена действующих навыков приведены в [каталоге](../catalog.md).
+
 Эта таблица отвечает на один вопрос: находит ли обычная формулировка задачи
 свой навык, если у модели есть только описания навыков и ничего больше.
 Проверка по `natural_triggers` этого не показывает — описания собраны из тех же
@@ -93,7 +95,7 @@
 | I147 | `razgrom-plana-na-naivnost` | [good-05-managed-fleet-justifies-platform.md](../plugins/team-skills/skills/razgrom-plana-na-naivnost/examples/good-05-managed-fleet-justifies-platform.md) | «ни один» |
 | I148 | `razgrom-plana-na-naivnost` | [good-06-local-market-and-unavailable-sources.md](../plugins/team-skills/skills/razgrom-plana-na-naivnost/examples/good-06-local-market-and-unavailable-sources.md) | «ни один» |
 | I160 | `shag-posle-prervannoy-tseli` | [good-03.md](../plugins/team-skills/skills/shag-posle-prervannoy-tseli/examples/good-03.md) | `narabotki-sessii-v-vetku` |
-| I166 | `sloy-obryva-seti-windows` | [good-03.md](../plugins/team-skills/skills/sloy-obryva-seti-windows/examples/good-03.md) | `peresmotr-predposylok-posle-povtora` |
+| I166 | `sloy-obryva-seti-windows` | [good-03.md](https://github.com/kir-kopylov/codex-team-skills/blob/56fa00506b586abd998ce00858a9e02070069ab2/plugins/team-skills/skills/sloy-obryva-seti-windows/examples/good-03.md) | `peresmotr-predposylok-posle-povtora` |
 | I182 | `sverka-git-pered-deystviem` | [good-03.md](../plugins/team-skills/skills/sverka-git-pered-deystviem/examples/good-03.md) | `provedenie-vetki-do-uborki` |
 
 ## Путаемые Пары

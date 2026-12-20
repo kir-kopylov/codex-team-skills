@@ -24,9 +24,12 @@ config (JSON), минимум:
       "amount_words": "пятьсот тысяч",
       "currency": "тенге",
       "purpose": "аванс за ремонт квартиры",
-      "basis": "по договору оказания услуг от 01.06.2026 № 1",  # опционально
-      "full_settlement": false                                    # опционально
+      "basis": "по договору оказания услуг от 01.06.2026 № 1"
     }
+
+Только для состоявшегося платежа. Поле basis необязательно. В payee_statement
+можно передать дословное подтверждённое заявление получателя по этому платежу.
+Старый флаг full_settlement больше не создаёт заявление от его имени.
 """
 from __future__ import annotations
 
@@ -218,8 +221,18 @@ def build_structure(cfg: dict[str, Any]) -> dict:
     if basis:
         blocks.append({"type": "para", "text": f"Основание: {basis}."})
 
-    if cfg.get("full_settlement"):
-        blocks.append({"type": "para", "text": "Денежные средства получены полностью, претензий не имею."})
+    if cfg.get("received", True) is not True:
+        raise ValueError("Расписка требует подтверждённого получения денег (received).")
+    statement = cfg.get("payee_statement")
+    if statement is not None and (not isinstance(statement, str) or not statement.strip()):
+        raise ValueError("В payee_statement нужны точные слова получателя по этому платежу.")
+    # Старые конфигурации не должны молча изменить смысл документа.
+    if not isinstance(cfg.get("full_settlement", False), bool):
+        raise ValueError("Для full_settlement допустимо только логическое значение.")
+    if cfg.get("full_settlement") and statement is None:
+        raise ValueError("Уберите full_settlement или укажите подтверждённый текст в payee_statement.")
+    if statement is not None:
+        blocks.append({"type": "para", "text": statement})
 
     blocks.append({"type": "spacer"})
     blocks.append({
@@ -249,7 +262,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    build(cfg, out)
+    try:
+        build(cfg, out)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     print(f"Готово: собрана расписка {out}")
     return 0
 

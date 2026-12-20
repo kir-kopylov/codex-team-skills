@@ -75,3 +75,16 @@ def test_markdown_links_resolve() -> None:
                 continue
             path = (file.parent / target).resolve()
             assert path.exists(), f"{file} has broken link: {target}"
+
+
+def test_catalog_links_point_to_distinct_shipped_skills() -> None:
+    catalog = (ROOT / "catalog.md").read_text(encoding="utf-8")
+    shipped = {d.name: load_registry(d)["status"] for d in skill_dirs()}
+    seen = set()
+    for row in catalog.splitlines():
+        link = re.search(r"\]\(plugins/team-skills/skills/([^/]+)/SKILL\.md\)", row)
+        if link:
+            name = link.group(1)
+            assert name in shipped and name not in seen, name
+            assert f"`{shipped[name]}`" in row, name
+            seen.add(name)

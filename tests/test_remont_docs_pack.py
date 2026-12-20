@@ -86,10 +86,40 @@ def test_raspiska_keeps_empty_field_for_missing_payer() -> None:
     assert передал.startswith("____")
 
 
-def test_raspiska_full_settlement_adds_formula() -> None:
-    blocks = RASP.build_structure(_rasp(full_settlement=True))["blocks"]
-    text = " ".join(b.get("text", "") for b in blocks)
-    assert "получены полностью, претензий не имею" in text
+@pytest.mark.parametrize("purpose", ["аванс", "оплата этапа", "окончательный расчёт"])
+def test_raspiska_payment_alone_cannot_make_claims(tmp_path, purpose) -> None:
+    from docx import Document
+
+    out = RASP.build(_rasp(purpose=purpose), tmp_path / "payment.docx")
+    text = "\n".join(p.text for p in Document(out).paragraphs)
+    assert purpose in text and "полностью" not in text and "претенз" not in text.lower()
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_raspiska_only_quotes_confirmed_words_once(tmp_path, legacy) -> None:
+    from docx import Document
+
+    statement = "По сумме аванса претензий нет. Качество работ ещё не проверял."
+    out = RASP.build(_rasp(full_settlement=legacy, payee_statement=statement), tmp_path / "r.docx")
+    paragraphs = [p.text for p in Document(out).paragraphs]
+    assert [p for p in paragraphs if "претенз" in p] == [statement]
+    assert not any("полностью" in p for p in paragraphs)
+
+
+@pytest.mark.parametrize(("values", "field"), [
+    ({"full_settlement": True}, "payee_statement"),
+    ({"full_settlement": "false"}, "full_settlement"),
+    ({"full_settlement": 1}, "full_settlement"),
+    ({"payee_statement": True}, "payee_statement"),
+    ({"payee_statement": ["Без замечаний."]}, "payee_statement"),
+    ({"payee_statement": "   "}, "payee_statement"),
+    ({"received": False, "payee_statement": "Получил."}, "received"),
+])
+def test_raspiska_rejects_unconfirmed_statement_before_writing(tmp_path, values, field) -> None:
+    out = tmp_path / "r.docx"
+    with pytest.raises(ValueError, match=field):
+        RASP.build(_rasp(**values), out)
+    assert not out.exists()
 
 
 # Пакет: инварианты ----------------------------------------------------------
@@ -159,11 +189,11 @@ def test_raspiska_build_writes_valid_docx(tmp_path) -> None:
     from docx import Document
 
     out = tmp_path / "r.docx"
-    RASP.build(_rasp(full_settlement=True), out)
+    RASP.build(_rasp(purpose="окончательный расчёт", payee_statement="Средства получены полностью."), out)
     assert out.exists() and out.stat().st_size > 0
     text = "\n".join(p.text for p in Document(str(out)).paragraphs)
     assert "500 000 (пятьсот тысяч) тенге" in text
-    assert "получены полностью" in text
+    assert "Средства получены полностью." in text and "претенз" not in text.lower()
 
 
 def test_raspiska_cli_roundtrip_and_format_guard(tmp_path) -> None:
