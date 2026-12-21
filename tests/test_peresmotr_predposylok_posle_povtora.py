@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import yaml
+
 from conftest import ROOT, load_registry
 
 
@@ -40,3 +42,16 @@ def test_reframe_requires_repeated_no_outcome() -> None:
 
     assert "Одиночный ложный зелёный сигнал не открывает reframe" in body
     assert "повторный no-outcome при ложных зелёных сигналах" in body
+
+
+def test_recipient_example_changes_evidence_and_distinguishes_two_matches() -> None:
+    cases = yaml.safe_load((SKILL / "known-exceptions.yaml").read_text(encoding="utf-8"))["exceptions"]
+    case = next(item for item in cases if "From" in item["do_next_time"])
+    assert case["source_example"] in load_registry(SKILL)["example_files"]
+    for rule in ("даты прямых входящих", "без фильтра по теме", "копии и цитаты", "отдельное поручение"):
+        assert rule in case["do_next_time"]
+    example = (SKILL / case["source_example"]).read_text(encoding="utf-8")
+    assert "same_state_count: 2" in example and "action_owner: assistant" in example
+    assert "Подтверждён А" in example and "Повторно спрашивать адрес не нужно" in example
+    assert "От Б тоже есть прямое письмо" in example and "северного или южного филиала?" in example
+    assert "Адрес не подтверждён" in example and "не даёт разрешения на отправку" in example

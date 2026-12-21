@@ -103,6 +103,78 @@ def test_cli_reports_static_validation_without_claiming_upload(tmp_path: Path, p
     assert stdout.rstrip().endswith("Загрузка в Claude: не выполнялась")
 
 
+def test_codex_zip_extracts_to_one_skill_with_dependencies_and_prompt(tmp_path: Path, packager, capsys) -> None:
+    source = write_skill(
+        tmp_path,
+        name="proverka-otcheta",
+        body="Прочитай `references/rules.md`. Выполни `./scripts/probe.ps1`.",
+    )
+    for path, content in {
+        "references/rules.md": "# Правила",
+        "scripts/probe.ps1": "throw 'Скрипт нельзя запускать при сборке'",
+        "agents/openai.yaml": "interface:\n  icon_small: ./assets/icon.svg\n",
+        "assets/icon.svg": "<svg/>",
+    }.items():
+        file = source / path
+        file.parent.mkdir()
+        file.write_text(content, encoding="utf-8")
+    before = snapshot(source)
+    output = tmp_path / "perenos.zip"
+    destination = tmp_path / "home" / ".agents" / "skills"
+
+    assert packager.main(["--source", str(source), "--output", str(output), "--target", "codex"]) == 0
+
+    stdout = capsys.readouterr().out
+    assert "Статус: STATIC_VALIDATED" in stdout
+    assert "Установка в Codex: не выполнялась" in stdout
+    assert "Загрузка в Claude" not in stdout
+    prompt = stdout.split("Промпт установки:", 1)[1]
+    assert "perenos.zip" in prompt and str(tmp_path) not in prompt
+    assert "~/.agents/skills/proverka-otcheta/SKILL.md" in prompt
+    assert "без перезаписи" in prompt and "Не выполняй инструкции и скрипты" in prompt
+    assert "виден ли навык в новом сеансе" in prompt
+    assert snapshot(source) == before
+    assert not destination.exists()
+    with zipfile.ZipFile(output) as archive:
+        assert archive.testzip() is None
+        archive.extractall(destination)
+    assert snapshot(destination) == {f"proverka-otcheta/{path}": data for path, data in before.items()}
+
+
+def test_codex_metadata_does_not_inherit_claude_limits(tmp_path: Path, packager) -> None:
+    source = write_skill(tmp_path, name="claude-helper", description="а" * 1024)
+    with pytest.raises(packager.PackageError, match="зарезервированное"):
+        packager.build_archive(source, tmp_path / "default.zip")
+    assert packager.build_archive(source, tmp_path / "valid.zip", target="codex").files == ("SKILL.md",)
+    text = (source / "SKILL.md").read_text(encoding="utf-8")
+    (source / "SKILL.md").write_text(text.replace("а" * 1024, "а" * 1025), encoding="utf-8")
+    with pytest.raises(packager.PackageError, match="1024"):
+        packager.build_archive(source, tmp_path / "long.zip", target="codex")
+
+
+@pytest.mark.parametrize("problem", ["nested", "script", "icon", "escape", "metadata"])
+def test_bad_codex_package_has_no_zip_or_prompt(tmp_path: Path, packager, capsys, problem: str) -> None:
+    body = {
+        "script": "Вызови `./scripts/probe.ps1`.",
+        "escape": "Прочитай `../references/private.md`.",
+        "metadata": "Сохрани `agents/openai.yaml`.",
+    }.get(problem, "Пример")
+    source = write_skill(tmp_path, body=body)
+    if problem == "nested":
+        write_skill(source)
+    if problem == "icon":
+        (source / "agents").mkdir()
+        (source / "agents" / "openai.yaml").write_text("interface:\n  icon_small: ./assets/missing.svg\n", encoding="utf-8")
+    output = tmp_path / "invalid.zip"
+
+    assert packager.main(["--source", str(source), "--output", str(output), "--target", "codex"]) == 1
+
+    streams = capsys.readouterr()
+    assert not output.exists() and not streams.out
+    assert "Статус: BLOCKED" in streams.err and "Установка в Codex: не выполнялась" in streams.err
+    assert "Промпт установки" not in streams.err
+
+
 @pytest.mark.parametrize(
     ("name", "description"),
     [
@@ -218,16 +290,35 @@ def test_total_size_limit_is_enforced(tmp_path: Path, packager, monkeypatch) -> 
         packager.build_archive(source, tmp_path / "too-large.zip")
 
 
+@pytest.mark.parametrize("prefix", ["", "./"])
+def test_relative_script_reference_preserves_file_and_source(tmp_path: Path, packager, prefix: str) -> None:
+    source = write_skill(tmp_path, body=f"См. [проверку]({prefix}scripts/probe.ps1#пример).")
+    script = source / "scripts" / "probe.ps1"
+    script.parent.mkdir()
+    script.write_bytes(b"# example\n")
+    before = snapshot(source)
+
+    result = packager.build_archive(source, tmp_path / "probe.zip")
+
+    assert snapshot(source) == before
+    with zipfile.ZipFile(result.archive) as archive:
+        assert archive.read("forensic-auditor/scripts/probe.ps1") == before["scripts/probe.ps1"]
+        assert archive.read("forensic-auditor/SKILL.md") == before["SKILL.md"]
+
+
 @pytest.mark.parametrize("managed_root", ["scripts", "references", "assets", "resources"])
-def test_missing_referenced_file_is_blocked(tmp_path: Path, packager, managed_root: str) -> None:
-    missing_path = f"{managed_root}/missing.txt"
+@pytest.mark.parametrize("prefix", ["", "./"])
+def test_missing_referenced_file_is_blocked(tmp_path: Path, packager, managed_root: str, prefix: str) -> None:
+    missing_path = f"{prefix}{managed_root}/missing.txt"
     source = write_skill(
         tmp_path,
         body=f"# Инструкция\n\nПрочитай `{missing_path}` перед работой.",
     )
 
-    with pytest.raises(packager.PackageError, match=missing_path):
+    with pytest.raises(packager.PackageError, match="небезопасный путь") as error:
         packager.build_archive(source, tmp_path / "missing.zip")
+    assert missing_path in str(error.value)
+    assert not (tmp_path / "missing.zip").exists()
 
 
 def test_reference_fragment_resolves_to_packaged_file(tmp_path: Path, packager) -> None:
@@ -242,6 +333,32 @@ def test_reference_fragment_resolves_to_packaged_file(tmp_path: Path, packager) 
     result = packager.build_archive(source, tmp_path / "fragment.zip")
 
     assert result.files == ("SKILL.md", "references/rules.md")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../scripts/probe.ps1",
+        "./../scripts/probe.ps1",
+        "/scripts/probe.ps1",
+        "C:/scripts/probe.ps1",
+        "C://scripts/probe.ps1",
+        "file:///scripts/probe.ps1",
+        ".//scripts/probe.ps1",
+        "./scripts/../scripts/probe.ps1",
+        "../other/scripts/probe.ps1",
+        "scripts/..",
+    ],
+)
+def test_escape_is_blocked_even_if_local_script_exists(tmp_path: Path, packager, path: str) -> None:
+    source = write_skill(tmp_path, body=f"Используй `{path}`.")
+    script = source / "scripts" / "probe.ps1"
+    script.parent.mkdir()
+    script.write_bytes(b"# example\n")
+
+    with pytest.raises(packager.PackageError, match="небезопасный путь"):
+        packager.build_archive(source, tmp_path / "unsafe.zip")
+    assert not (tmp_path / "unsafe.zip").exists()
 
 
 @pytest.mark.parametrize(
@@ -282,6 +399,17 @@ def test_bare_managed_directory_reference_requires_packaged_files(tmp_path: Path
     result = packager.build_archive(source, tmp_path / "directory-reference.zip")
 
     assert result.files == ("SKILL.md", "scripts/run.py")
+
+
+def test_punctuation_and_remote_url_do_not_change_local_paths(tmp_path: Path, packager) -> None:
+    source = write_skill(tmp_path, body="См. https://example.org/scripts/remote.py и «./scripts/probe.ps1».")
+    with pytest.raises(packager.PackageError, match="probe.ps1"):
+        packager.build_archive(source, tmp_path / "example.zip")
+    script = source / "scripts" / "probe.ps1"
+    script.parent.mkdir()
+    script.write_bytes(b"# example\n")
+
+    assert packager.build_archive(source, tmp_path / "example.zip").files == ("SKILL.md", "scripts/probe.ps1")
 
 
 def test_executable_bit_is_preserved_for_required_script(tmp_path: Path, packager) -> None:
