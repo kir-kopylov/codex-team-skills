@@ -15,6 +15,7 @@ do_not_use_for:
   - "Многочасовая переписка с продавцами на поддерживаемом маркетплейсе, для которой есть отдельный навык проверки лотов."
   - "Творческие или гипотетические запросы, где живая актуальность не важна."
 natural_triggers:
+  - "Проверь наличие по ответу площадки."
   - "проверь прямо сейчас"
   - "проверь перед покупкой"
   - "подтверди наличие и цену"
@@ -33,4 +34,6 @@ example_files:
   - "examples/anti-01.md"
   - "examples/anti-02.md"
   - "examples/anti-03-unowned-seller-contact.md"
-last_reviewed: "2026-08-12"
+  - "examples/good-05-otvet-ploschadki.md"
+  - "examples/anti-04-chastichnyy-otkaz.md"
+last_reviewed: "2026-12-27"
